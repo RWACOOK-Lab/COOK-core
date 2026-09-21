@@ -1,0 +1,13 @@
+{
+  "network": "sepolia-t02",
+  "chainId": 11155111,
+  "rpcUrlEnv": "SEPOLIA_RPC_URL",
+  "privateKeyEnv": "SEPOLIA_DEPLOYER_PRIVATE_KEY",
+  "poolManager": "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543",
+  "poolManagerRuntimeHash": "0x09930125a49f5b95caf8052991cc14d1240dca8b43f42b899115b86867e4bce1",
+  "deployTestAssets": true,
+  "nativeIssuanceFee": "1000000000000000",
+  "platformBeneficiary": "0x1111111111111111111111111111111111111111",
+  "confirmations": 2,
+  "output": "deployments/sepolia-t02.json"
+}

@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "chainId": 11155111,
+  "rpcUrlEnv": "SEPOLIA_RPC_URL",
+  "adminPrivateKeyEnv": "COOK_DEPLOYER_PRIVATE_KEY",
+  "assetRegistry": "0x1111111111111111111111111111111111111111",
+  "operation": "register",
+  "confirmations": 2,
+  "batchSize": 100,
+  "assets": []
+}

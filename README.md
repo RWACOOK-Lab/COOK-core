@@ -1,2 +1,48 @@
 # COOK-core
-COOK's Smart Contract
+COOK Smart Contract
+
+## 产品与合约设计
+
+- [COOK V1 合约产品设计](docs/COOK-contract-product-design.md)：面向产品、前端和合约团队的产品周期、关键公式、资金流和架构基线。
+- [协议参考核验笔记](docs/references/protocol-research.md)：成熟协议的参考范围、第一方资料及待验证事项。
+- [设计复核记录](docs/reviews/design-final-review.md)：已修正问题、各合约公式、边界覆盖、数值核对及实现关卡。
+- [合约实施计划](docs/COOK-contract-implementation-plan.md)：优先级、待确认项、技术验证、实现依赖与测试验收标准。
+- [开发 TODO](TODO.md)：按阶段维护任务状态与验收证据。
+- [产品确认记录](docs/product-clarifications.md)：已确认偏好、FDV 范围建议、创建流程和测试网络安排。
+- [YAML 核心部署器](docs/deployment/generic-js-deployer.md)：通过 `deploy/config.yaml` 部署生产 Registry、必需库和 Executor/Core/Factory，输出精简且不含交易记录的报告。
+- [AssetRegistry 管理说明](deploy/ASSET_REGISTRY.md)：批量注册/移除 Stove 股票 Token、重复跳过和 admin 转移流程。
+
+P0 实验验证已经完成。`src/experiments`、`src/mocks` 和对应测试用于证明 V4 结算、部分成交收费、发行数值、小时奖励与观察模型；它们不是正式部署清单，其中 mock 只用于测试。
+
+## 品牌迁移
+
+本仓库的品牌标识已统一为 COOK。该迁移同时重命名 Solidity 合约、正式接口、ABI、事件字段、部署脚本、环境变量和测试资产符号，例如 `CookCore`、`ICookCore`、`CookToken` 及 `cookFee`。
+
+这是一项**破坏性 ABI 与部署字节码变更**：旧客户端、ABI、确定性部署地址和已部署合约不能与新的 COOK 产物混用；发布 COOK 时应按新的部署器和 ABI 重新部署并更新所有集成方。
+
+环境安排：本地使用 Anvil，T02 在启动时最新 Ethereum Sepolia（chain ID 11155111）及其官方 Uniswap V4 fork 上演练，生产目标为 BSC。P0/G1、I01–I11 及 T02–T04 已完成；联调方从[V1 合约联调手册](docs/integration/v1-contract-integration.md)和 `abi/` 开始。下一步是 T05 与 G2；D01 真实 Stove 接入与 D06 部署实参仍按计划留在 P2。
+
+## 本地验证
+
+```bash
+make deps
+make test
+make abi
+make anvil-smoke
+make t02-fork
+make deploy-core-fork-test
+```
+
+核心部署统一编辑 `deploy/config.yaml`，然后执行：
+
+```bash
+make deploy-core
+make stove-assets
+```
+
+一份 YAML 只描述一条链。chain ID、RPC 环境变量名、V4 PoolManager/hash、发行费和平台地址
+都在 YAML 中明确配置；生产 Registry 由部署器自动创建并输出地址。部署后编辑
+`deploy/stove-assets.json`，通过 `make stove-assets` 批量注册或移除股票 Token。RPC URL 和私钥
+只保留在 `.env`。
+
+固定区块 fork 需要在 `.env` 配置可读历史状态的 `SEPOLIA_RPC_URL` / `BSC_RPC_URL`；默认测试会明确跳过没有凭据的 fork suite。
