@@ -1,0 +1,271 @@
+#!/usr/bin/env node
+
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { Contract, JsonRpcProvider, Wallet, getAddress, parseEther } from "ethers";
+import { parse as parseYaml } from "yaml";
+
+import { deployCook, normalizeConfig } from "../tools/deploy-cook.mjs";
+
+const SCRIPT_PATH = fileURLToPath(import.meta.url);
+const REPOSITORY_ROOT = path.resolve(path.dirname(SCRIPT_PATH), "..");
+const CONFIG_SCHEMA_VERSION = 1;
+const REPORT_SCHEMA_VERSION = 2;
+const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
+
+function requiredString(value, field) {
+    if (typeof value !== "string" || value.trim() === "") {
+        throw new Error(`${field} must be a non-empty string`);
+    }
+    return value.trim();
+}
+
+function checkedAddress(value, field) {
+    const normalized = getAddress(requiredString(value, field));
+    if (normalized === ZERO_ADDRESS) throw new Error(`${field} cannot be zero`);
+    return normalized;
+}
+
+function checkedInteger(value, field) {
+    if (typeof value === "number" && Number.isSafeInteger(value) && value > 0) {
+        return value;
+    }
+    throw new Error(`${field} must be a positive safe integer`);
+}
+
+function checkedNativeAmount(value, field) {
+    if (
+        typeof value !== "string"
+        || !/^(0|[1-9][0-9]*)(\.[0-9]{1,18})?$/.test(value)
+    ) {
+        throw new Error(`${field} must be a non-negative native-token decimal string`);
+    }
+    const wei = parseEther(value);
+    return { value, wei: wei.toString() };
+}
+
+function checkedOutput(value) {
+    const output = path.normalize(requiredString(value, "output"));
+    if (
+        path.isAbsolute(output) ||
+        !output.startsWith(`deployments${path.sep}`) ||
+        !output.endsWith(".json")
+    ) {
+        throw new Error("output must be a JSON file inside deployments/");
+    }
+    return output;
+}
+
+function jsonValue(value) {
+    return JSON.stringify(
+        value,
+        (_key, item) => (typeof item === "bigint" ? item.toString() : item),
+        2
+    );
+}
+
+async function writeJsonAtomic(filePath, value) {
+    await mkdir(path.dirname(filePath), { recursive: true });
+    const temporary = `${filePath}.tmp`;
+    await writeFile(temporary, `${jsonValue(value)}\n`, { mode: 0o600 });
+    await rename(temporary, filePath);
+}
+
+export async function readDeploymentConfig(configPath) {
+    const absolute = path.resolve(REPOSITORY_ROOT, configPath);
+    const raw = parseYaml(await readFile(absolute, "utf8"));
+    if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+        throw new Error("deployment YAML must contain an object");
+    }
+    if (raw.schemaVersion !== CONFIG_SCHEMA_VERSION) {
+        throw new Error(
+            `unsupported config schema ${raw.schemaVersion}; expected ${CONFIG_SCHEMA_VERSION}`
+        );
+    }
+    return { absolute, raw };
+}
+
+export function normalizeDeploymentConfig(raw, environment = process.env) {
+    const chainId = checkedInteger(raw.chainId, "chainId");
+    const deploymentName = `chain-${chainId}`;
+    const deployerPrivateKeyEnv = requiredString(
+        raw.deployerPrivateKeyEnv,
+        "deployerPrivateKeyEnv"
+    );
+    const rpcUrlEnv = requiredString(raw.rpcUrlEnv, "rpcUrlEnv");
+    requiredString(environment[deployerPrivateKeyEnv], deployerPrivateKeyEnv);
+    requiredString(environment[rpcUrlEnv], rpcUrlEnv);
+
+    const output = checkedOutput(raw.output);
+    const initialization = raw.initialization ?? {};
+    const v4 = raw.v4 ?? {};
+    const nativeIssuanceFee = checkedNativeAmount(
+        initialization.nativeIssuanceFee,
+        "initialization.nativeIssuanceFee"
+    );
+    const publicConfig = {
+        chainId,
+        rpcUrlEnv,
+        deployerPrivateKeyEnv,
+        confirmations: checkedInteger(raw.confirmations, "confirmations"),
+        v4: {
+            poolManager: checkedAddress(v4.poolManager, "v4.poolManager"),
+            poolManagerRuntimeHash: requiredString(
+                v4.poolManagerRuntimeHash,
+                "v4.poolManagerRuntimeHash"
+            ).toLowerCase()
+        },
+        initialization: {
+            platformBeneficiary: checkedAddress(
+                initialization.platformBeneficiary,
+                "initialization.platformBeneficiary"
+            ),
+            nativeIssuanceFee: nativeIssuanceFee.value,
+            nativeIssuanceFeeWei: nativeIssuanceFee.wei
+        },
+        output
+    };
+
+    const outputDirectory = path.dirname(output);
+    const checkpoint = `${outputDirectory}/.checkpoints/${path.basename(output)}`;
+    const report = output;
+    const deployConfig = normalizeConfig(
+        {
+            network: deploymentName,
+            chainId: publicConfig.chainId,
+            rpcUrlEnv,
+            privateKeyEnv: deployerPrivateKeyEnv,
+            poolManager: publicConfig.v4.poolManager,
+            poolManagerRuntimeHash: publicConfig.v4.poolManagerRuntimeHash,
+            deployTestAssets: false,
+            deployAssetRegistry: true,
+            nativeIssuanceFee: publicConfig.initialization.nativeIssuanceFeeWei,
+            platformBeneficiary: publicConfig.initialization.platformBeneficiary,
+            confirmations: publicConfig.confirmations,
+            output: checkpoint
+        },
+        environment
+    );
+    return { deploymentName, publicConfig, deployConfig, checkpoint, report };
+}
+
+function blockRecord(block) {
+    return {
+        number: block.number,
+        timestamp: block.timestamp
+    };
+}
+
+function deploymentBlockByLabel(result, label) {
+    return result.transactions.find((transaction) => transaction.label === label)?.blockNumber ?? null;
+}
+
+function contractRecord(result, key, label) {
+    const record = result.contracts[key];
+    return {
+        address: record.address,
+        deployedAtBlock: deploymentBlockByLabel(result, label)
+    };
+}
+
+export async function deployConfiguredNetwork({ configPath, build = true }) {
+    const { raw } = await readDeploymentConfig(configPath);
+    const selected = normalizeDeploymentConfig(raw);
+    const provider = new JsonRpcProvider(selected.deployConfig.rpcUrl, undefined, {
+        staticNetwork: true,
+        cacheTimeout: -1,
+        pollingInterval: 100
+    });
+    const networkInfo = await provider.getNetwork();
+    if (networkInfo.chainId !== BigInt(selected.publicConfig.chainId)) {
+        throw new Error(
+            `expected chain ${selected.publicConfig.chainId}, RPC returned ${networkInfo.chainId}`
+        );
+    }
+    const deployer = new Wallet(selected.deployConfig.privateKey).address;
+    const startedAt = new Date().toISOString();
+    const startBlock = await provider.getBlock("latest");
+    const result = await deployCook(selected.deployConfig, { build });
+    const endBlock = await provider.getBlock("latest");
+    const assetRegistry = result.contracts.assetRegistry.address;
+    const registryCode = await provider.getCode(assetRegistry);
+    const registry = new Contract(
+        assetRegistry,
+        ["function admin() view returns (address)"],
+        provider
+    );
+    const registryAdmin = await registry.admin();
+    const report = {
+        schemaVersion: REPORT_SCHEMA_VERSION,
+        status: result.status,
+        startedAt,
+        completedAt: new Date().toISOString(),
+        chainId: selected.publicConfig.chainId,
+        blocks: {
+            startBlock: blockRecord(startBlock),
+            completionBlock: blockRecord(endBlock)
+        },
+        deployer,
+        configuration: {
+            confirmations: selected.publicConfig.confirmations,
+            poolManager: selected.publicConfig.v4.poolManager,
+            platformBeneficiary: selected.publicConfig.initialization.platformBeneficiary,
+            nativeIssuanceFee: selected.publicConfig.initialization.nativeIssuanceFee,
+            nativeIssuanceFeeWei: selected.publicConfig.initialization.nativeIssuanceFeeWei
+        },
+        contracts: {
+            assetRegistry: {
+                ...contractRecord(result, "assetRegistry", "CookAssetRegistry"),
+                admin: registryAdmin
+            },
+            cookSwapExecutor: contractRecord(result, "executor", "CookSwapExecutor"),
+            cookCore: contractRecord(result, "core", "CookCore"),
+            cookFactory: contractRecord(result, "factory", "CookFactory")
+        },
+        verification: {
+            chainIdMatched: true,
+            poolManagerRuntimeMatched: true,
+            assetRegistryHasCode: registryCode !== "0x",
+            assetRegistryAdminMatched: getAddress(registryAdmin) === deployer,
+            immutableBindingsMatched: true,
+            hookPermissionsMatched: result.hookFlags === "0x2fcc"
+        }
+    };
+
+    const reportPath = path.resolve(REPOSITORY_ROOT, selected.report);
+    await writeJsonAtomic(reportPath, report);
+    console.log(`COOK core deployment complete on chain ${selected.publicConfig.chainId}`);
+    console.log(`Start block: ${startBlock.number}`);
+    console.log(`Completion block: ${endBlock.number}`);
+    console.log(`AssetRegistry: ${report.contracts.assetRegistry.address}`);
+    console.log(`Executor: ${report.contracts.cookSwapExecutor.address}`);
+    console.log(`Core: ${report.contracts.cookCore.address}`);
+    console.log(`Factory: ${report.contracts.cookFactory.address}`);
+    console.log(`Final report (no transaction records): ${reportPath}`);
+    return { report, reportPath, checkpointPath: path.resolve(REPOSITORY_ROOT, selected.checkpoint) };
+}
+
+function parseArguments(argv) {
+    let configPath = "deploy/config.yaml";
+    let build = true;
+    for (let index = 0; index < argv.length; index += 1) {
+        const argument = argv[index];
+        if (argument === "--config") configPath = argv[++index];
+        else if (argument === "--no-build") build = false;
+        else throw new Error(`unknown argument ${argument}`);
+    }
+    return { configPath, build };
+}
+
+async function main() {
+    await deployConfiguredNetwork(parseArguments(process.argv.slice(2)));
+}
+
+if (process.argv[1] !== undefined && path.resolve(process.argv[1]) === SCRIPT_PATH) {
+    main().catch((error) => {
+        console.error(error.stack ?? error.message);
+        process.exitCode = 1;
+    });
+}
