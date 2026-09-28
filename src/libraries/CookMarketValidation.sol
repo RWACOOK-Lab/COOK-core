@@ -20,7 +20,8 @@ library CookMarketValidation {
     ) public view {
         if (
             params.token == address(0) || params.pairedAsset == address(0)
-                || params.devRecipient == address(0) || params.token == params.pairedAsset
+                || params.creator == address(0) || params.devRecipient == address(0)
+                || params.token == params.pairedAsset
                 || params.launchTickLower >= params.launchTickUpper
                 || params.launchTickLower % CookConstants.TICK_SPACING != 0
                 || params.launchTickUpper % CookConstants.TICK_SPACING != 0

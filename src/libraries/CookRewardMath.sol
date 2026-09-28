@@ -49,21 +49,6 @@ library CookRewardMath {
             - (amounts.lp + amounts.platform + amounts.holder + amounts.buyback + amounts.dev);
     }
 
-    function launchEntitlements(
-        uint256 cumulativeLaunchRevenue,
-        uint8 holderWeight,
-        uint8 buybackWeight,
-        uint8 devWeight
-    ) internal pure returns (CookTypes.PurposeAmounts memory amounts) {
-        validateWeights(holderWeight, buybackWeight, devWeight);
-        if (cumulativeLaunchRevenue > type(uint128).max) revert RewardRangeExceeded();
-        amounts.holder = cumulativeLaunchRevenue * holderWeight / CookConstants.CONFIGURABLE_WEIGHT;
-        amounts.buyback =
-            cumulativeLaunchRevenue * buybackWeight / CookConstants.CONFIGURABLE_WEIGHT;
-        amounts.dev = cumulativeLaunchRevenue * devWeight / CookConstants.CONFIGURABLE_WEIGHT;
-        amounts.reserve = cumulativeLaunchRevenue - (amounts.holder + amounts.buyback + amounts.dev);
-    }
-
     function addAccountedIncome(uint128 current, uint128 amount)
         internal
         pure
@@ -78,7 +63,6 @@ library CookRewardMath {
     function allocateTradeFee(
         CookTypes.PurposeLedger storage ledger,
         CookTypes.HourlyStream storage holderStream,
-        CookTypes.HourlyStream storage lpStream,
         uint256 cumulativeTradeFees,
         uint128 fee,
         uint8 holderWeight,
@@ -86,7 +70,8 @@ library CookRewardMath {
         uint8 devWeight,
         address token,
         uint256 eligibleSupply,
-        bool holderAllocationAllowed
+        bool holderAllocationAllowed,
+        uint128 lpPaid
     ) public returns (uint256 nextTotal) {
         CookTypes.PurposeAmounts memory previous = tradeEntitlements(
             cumulativeTradeFees, holderWeight, buybackWeight, devWeight
@@ -95,8 +80,7 @@ library CookRewardMath {
         CookTypes.PurposeAmounts memory next =
             tradeEntitlements(nextTotal, holderWeight, buybackWeight, devWeight);
 
-        lpStream.currentCollected =
-            addAccountedIncome(lpStream.currentCollected, _toUint128(next.lp - previous.lp));
+        if (next.lp - previous.lp != lpPaid) revert RewardRangeExceeded();
         ledger.platform =
             addAccountedIncome(ledger.platform, _toUint128(next.platform - previous.platform));
         uint128 holderAllocation = _toUint128(next.holder - previous.holder);
@@ -110,40 +94,6 @@ library CookRewardMath {
             addAccountedIncome(ledger.buyback, _toUint128(next.buyback - previous.buyback));
         ledger.dev = addAccountedIncome(ledger.dev, _toUint128(next.dev - previous.dev));
         ledger.reserve = _toUint128(next.reserve);
-    }
-
-    function allocateLaunchRevenue(
-        CookTypes.PurposeLedger storage ledger,
-        CookTypes.HourlyStream storage holderStream,
-        uint128 launchSplitReserve,
-        uint256 cumulativeLaunchRevenue,
-        uint128 revenue,
-        uint8 holderWeight,
-        uint8 buybackWeight,
-        uint8 devWeight,
-        address token,
-        uint256 eligibleSupply,
-        bool holderAllocationAllowed
-    ) public returns (uint256 nextTotal, CookTypes.PurposeAmounts memory allocated) {
-        CookTypes.PurposeAmounts memory previous =
-            launchEntitlements(cumulativeLaunchRevenue, holderWeight, buybackWeight, devWeight);
-        if (previous.reserve != launchSplitReserve) revert RewardRangeExceeded();
-        nextTotal = cumulativeLaunchRevenue + revenue;
-        CookTypes.PurposeAmounts memory next =
-            launchEntitlements(nextTotal, holderWeight, buybackWeight, devWeight);
-
-        allocated.holder = next.holder - previous.holder;
-        allocated.buyback = next.buyback - previous.buyback;
-        allocated.dev = next.dev - previous.dev;
-        allocated.reserve = next.reserve;
-        if ((eligibleSupply == 0 || !holderAllocationAllowed) && allocated.holder != 0) {
-            emit HolderBudgetRedirected(token, allocated.holder);
-            allocated.buyback += allocated.holder;
-            allocated.holder = 0;
-        }
-        _collectHolderAllocation(holderStream, _toUint128(allocated.holder), eligibleSupply);
-        ledger.buyback = addAccountedIncome(ledger.buyback, _toUint128(allocated.buyback));
-        ledger.dev = addAccountedIncome(ledger.dev, _toUint128(allocated.dev));
     }
 
     function bucketStart(uint256 timestamp) internal pure returns (uint256) {
@@ -194,36 +144,6 @@ library CookRewardMath {
     {
         (, uint256 amount) = _progressHourlyStream(stream, timestamp);
         due = _toUint128(amount);
-    }
-
-    function advanceLp(
-        CookTypes.HourlyStream storage stream,
-        CookTypes.PurposeLedger storage ledger,
-        uint40 timestamp,
-        uint128 activeLiquidity
-    ) public returns (uint128 donateAmount) {
-        uint128 due = advanceHourlyStream(stream, timestamp);
-        if (due != 0) {
-            if (activeLiquidity == 0) {
-                stream.rescheduleReserve = addAccountedIncome(stream.rescheduleReserve, due);
-            } else {
-                ledger.lp = addAccountedIncome(ledger.lp, due);
-            }
-        }
-        if (activeLiquidity == 0 || ledger.lp == 0) return 0;
-
-        donateAmount = ledger.lp;
-        if (donateAmount > uint128(type(int128).max)) {
-            donateAmount = uint128(type(int128).max);
-        }
-        ledger.lp -= donateAmount;
-    }
-
-    function rescheduleLp(CookTypes.HourlyStream storage stream, uint128 activeLiquidity) public {
-        uint128 reserve = stream.rescheduleReserve;
-        if (activeLiquidity == 0 || reserve == 0) return;
-        stream.rescheduleReserve = 0;
-        stream.currentCollected = addAccountedIncome(stream.currentCollected, reserve);
     }
 
     function advanceHolder(
@@ -323,15 +243,10 @@ library CookRewardMath {
         result.holderCollecting = state.holderStream.currentCollected;
         result.holderReleasing = state.holderStream.releasingAmount - state.holderStream.released;
         result.holderRescheduleReserve = state.holderStream.rescheduleReserve;
-        result.lpCollecting = state.lpStream.currentCollected;
-        result.lpReleasing =
-            state.lpStream.releasingAmount - state.lpStream.released + state.ledger.lp;
-        result.lpRescheduleReserve = state.lpStream.rescheduleReserve;
         result.buybackBudget = state.ledger.buyback;
         result.devClaimable = state.ledger.dev;
         result.platformClaimable = state.ledger.platform;
         result.tradeSplitReserve = state.ledger.reserve;
-        result.launchSplitReserve = state.launchSplitReserve;
         result.cumulativeTradeFees = state.cumulativeTradeFees;
         result.cumulativeLaunchRevenue = state.cumulativeLaunchRevenue;
     }

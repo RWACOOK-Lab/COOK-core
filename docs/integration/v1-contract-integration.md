@@ -1,6 +1,6 @@
 # COOK V1 合约联调手册
 
-状态：P1/I11 交付，V1.8/T04 接口刷新；日期：2026-09-20。本文面向前端、索引器、脚本和联调测试。当前仓库尚未公布 COOK 的 Sepolia/BSC 部署地址；P2/D01、D06、R02 才会固定真实 Stove 适配、部署参数和审计后的发布地址。
+状态：按 D08 Creator 初始 LP 收益权刷新；日期：2026-09-28。本文面向前端、索引器、脚本和联调测试。当前仓库尚未公布 COOK 的 Sepolia/BSC 部署地址；发布前仍须固定真实 Stove 适配、部署参数和审计后的地址。
 
 ## 1. ABI、单位与身份
 
@@ -27,6 +27,8 @@ V4 的 tick、`sqrtPriceX96` 和 TWAP 永远使用原始 `token1/token0` 方向�
 5. 从 `MarketCreated` 取得 token/poolId，并交叉核对 `isCookToken`、`poolIdOf`、Core 的 `market` 和 `launchPosition`。
 
 `devRecipient` 没有零地址默认值。产品所说的“默认创建者”应由客户端显式填入 creator；一旦创建便不可修改。名称、符号以外的图标、简介、社交链接和 URI 完全链下管理。
+
+`market(token).creator` 固定为调用 Factory 创建市场的地址。初始发行仓位由 Core 永久锁定本金，但该仓位赚到的股币及 MEME 费用均归这个 Creator 地址；收益权不可转让。
 
 创建与首买是两笔独立交易。创建成功不承诺创建者获得下一笔排序；首买失败也不会撤销已经成功的创建。
 
@@ -67,6 +69,8 @@ SwapPreview {
 
 根据预演的 `amountOut` 和用户滑点策略填写 `minimumAmountOut`，再用相同方向和限价调用 `exactInput`。交易前应重新模拟；预演和执行之间状态变化造成数量不一致时合约会整笔回滚。未成交输入从未离开付款人，不能把 `grossAmountIn` 当成实付。
 
+交易执行器按实际经过的活跃流动性区间，把本次股币侧 COOK 手续费的 LP 30% 即时记入 V4 仓位费用账本。单笔最多执行 16 个价格段；触及上限时按实际成交量计费并返回未用输入，`minimumAmountOut` 仍必须满足。外部 LP 继续使用官方 PositionManager 管理和领取各自仓位的费用；新仓位不能取得加入前交易的奖励。
+
 Core 内部使用的方向可供客户端检查：买入时 `zeroForOne = !memeIsToken0`，卖出时 `zeroForOne = memeIsToken0`。测试的最宽边界可按方向使用 `TickMath.MIN_SQRT_PRICE + 1` 或 `TickMath.MAX_SQRT_PRICE - 1`；生产 UI 必须根据用户滑点给出更严格的 `sqrtPriceLimitX96`，不能只依赖 `minimumAmountOut`。
 
 `batchExactInput` 对每项按当时最新状态重新预演，任一项失败则整批回滚。V1 不支持 exact-output、原生币输入、用户自定义 Hook 数据和多跳。
@@ -78,6 +82,7 @@ Core 内部使用的方向可供客户端检查：买入时 `zeroForOne = !memeI
 | Factory | `nativeIssuanceFee`、`nativePlatformFeesAccrued`、`creatorNonce`、`isCookToken`、`poolIdOf` | 创建参数、累计未领原生费和市场身份 |
 | Core | `market`、`launchPosition`、`platformBeneficiary`、`poolManager`、`swapExecutor` | 固定市场配置和系统绑定 |
 | Core | `accounting`、`pairedAssetLiability` | 单市场用途余额，以及同一配对资产下 Core 的总负债 |
+| Core | `creatorClaimable`、`claimCreatorIncome` | 固定 Creator 的股币/MEME 可领取额，以及仅由 Creator 发起的双资产领取 |
 | Core | `pendingHolderDividends`、`buybackBounds` | 当前 holder 可领额；当前预算对应的最小/目标回购支出 |
 | Core | `observation`、`consultTwap` | 原始 V4 方向的观察状态；历史不足时 TWAP 查询回滚 |
 | Token | `totalSupply`、`initialSupply`、`eligibleSupply`、`isHolderExcluded` | 当前供应、初始供应和 holder 有效供应 |
@@ -85,16 +90,18 @@ Core 内部使用的方向可供客户端检查：买入时 `zeroForOne = !memeI
 
 `AccountingView` 中：
 
-- `MarketView.buybackIncomeCheckpoint`、`buybackIncomeRefreshMinimum` 与 `consecutiveBuybacks` 描述 V1.8 回购收入代际；连续计数达到 2 后，新增累计交易费与发行回流必须至少达到 refresh minimum 才能再次成功；
+- `MarketView.buybackIncomeCheckpoint`、`buybackIncomeRefreshMinimum` 与 `consecutiveBuybacks` 描述回购收入代际；连续计数达到 2 后，新增普通交易费必须至少达到 refresh minimum 才能再次成功；Creator 的仓位收入不刷新回购额度；
 
-- `holderCollecting`/`lpCollecting` 是本小时新收入；`holderReleasing`/`lpReleasing` 是当前释放批次尚未释放的本金；`lpRescheduleReserve` 是无活跃流动性时等待重排的余额。`holderRescheduleReserve` 为 ABI 兼容保留，当前规则下正常为零：holder 空窗，或有效供应严格低于 holder 流首次预算供应基准 1% 时，未释放额转入 `buybackBudget`；后续持仓进入不会抬高既有基准；
+- `holderCollecting` 是本小时新归集的持币分红；`holderReleasing` 是当前释放批次尚未释放的金额。LP 奖励已在成交时捐入 V4，不占用 Core 的待释放余额。`holderRescheduleReserve` 正常为零：holder 空窗，或有效供应严格低于 holder 流首次预算供应基准 1% 时，未释放额转入 `buybackBudget`；
 - `buybackBudget`、`devClaimable`、`platformClaimable` 是当前可用/可领余额；
-- `tradeSplitReserve` 与 `launchSplitReserve` 是各自累计整数分账余数，不能当成任一受益人可领额；
-- `cumulativeTradeFees` 只累计普通 COOK 交易费，`cumulativeLaunchRevenue` 只累计发行仓位回收的配对资产，二者不重复。
+- `tradeSplitReserve` 是交易费累计整数分账余数；Creator 发行仓位收益按实际结算金额单独记账；
+- `cumulativeTradeFees` 只累计普通 COOK 交易费，`cumulativeLaunchRevenue` 记录发行仓位累计结算并记给 Creator 的配对资产费用。Creator 当前待领金额单独读取 `creatorClaimable`。
 
 holder 的“当前应得”读取 `pendingHolderDividends` 或 Token 的 `pendingDividends`；领取调用 Token 的 `claimDividends()`，配对股币由 Core 支付。合约没有保存按用户累计已领取总额，索引器应累计 `HolderDividendsClaimed`（Core）或同一交易中的 `DividendsClaimed`（Token），不要把两者相加。
 
 `claimDevIncome(token)` 与 `claimPlatformIncome(token)` 可由任何人触发，但收款地址始终是市场固定 Dev 或系统固定平台地址，调用者不能改收款人。`settleLaunchPosition(token)` 和 `executeBuyback(token)` 同样无需权限且没有调用者奖励。
+
+任何人可调用 `settleLaunchPosition(token)`，把发行仓位实际赚得的股币和 MEME 计入 Creator 的待领取余额；该入口不提取仓位本金。只有 `market(token).creator` 可以调用 `claimCreatorIncome(token)`，两种收益直接转到其固定地址。发行仓位收益不进入 holder、回购、Dev 或平台账本。
 
 ## 5. 事件与错误
 
@@ -102,8 +109,8 @@ holder 的“当前应得”读取 `pendingHolderDividends` 或 Token 的 `pendi
 | --- | --- | --- |
 | 创建/登记 | `MarketCreated`、`MarketRegistered` | 建立市场索引并核对 Factory/Core 一致 |
 | 普通交易 | `SwapExecuted`、`TradeFeeAllocated` | 前者是实际成交；后者是新进入用途账本的普通交易费 |
-| LP 时间奖励 | `LpRewardsDonated` | 已从 Core 账本捐入 V4 的新金额，不再属于 Core 可支付余额 |
-| 发行收益 | `LaunchRevenueRecycled`、`LaunchMemeRevenueBurned` | 区分新回收的配对资产和真销毁的 MEME |
+| LP 成交奖励 | `LpRewardsDonated` | 本次交易已即时记入 V4 仓位费用账本的股币金额 |
+| Creator 收益 | `CreatorRewardsAccrued`、`CreatorIncomeClaimed` | 分别记录发行仓位双资产收益入账及固定 Creator 实际领取；MEME 收益不销毁 |
 | 回购 | `BuybackExecuted` | 本次实际支出、销毁和剩余预算 |
 | 领取 | `HolderDividendsClaimed`、`DividendsClaimed`、`PairedIncomeClaimed` | holder 双事件是同一次领取；固定收入按 purpose 区分 |
 | 原生发行费 | `NativePlatformFeesClaimed` | 与配对资产平台收入完全分账 |
@@ -161,4 +168,4 @@ forge test --match-path test/integration/CookBuyback.t.sol
 make anvil-smoke
 ```
 
-上述流程复现创建、交易、holder/LP 收益、发行仓位回流与回购；公共 Sepolia 广播证据属于 T02，审计后地址/字节码发布包属于 P2/R02。
+上述流程复现创建、交易、holder/LP 收益、Creator 发行仓位费用结算与回购。`make t02-fork` 在本地运行 Sepolia 官方 V4 固定区块 fork 生命周期测试，不向公共 Sepolia 广播；审计后的地址与字节码发布包仍待完成。

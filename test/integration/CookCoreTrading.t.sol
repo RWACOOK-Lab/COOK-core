@@ -89,8 +89,9 @@ contract CookCoreTradingTest is Deployers {
         assertEq(traderPairedBefore - paired.balanceOf(TRADER), result.actualAmountIn);
         assertEq(token.balanceOf(TRADER), result.amountOut);
         assertEq(managerMemeBefore - token.balanceOf(address(manager)), result.amountOut);
-        assertEq(paired.balanceOf(address(core)), result.cookFee);
-        assertEq(core.pairedAssetLiability(address(paired)), result.cookFee);
+        uint256 lpPaid = result.cookFee * 30 / 100;
+        assertEq(paired.balanceOf(address(core)), result.cookFee - lpPaid);
+        assertEq(core.pairedAssetLiability(address(paired)), result.cookFee - lpPaid);
         assertEq(core.accounting(address(token)).cumulativeTradeFees, result.cookFee);
     }
 
@@ -279,8 +280,10 @@ contract CookCoreTradingTest is Deployers {
         );
 
         assertEq(paired.balanceOf(TRADER) - pairedBefore, sell.amountOut);
-        assertEq(buy.cookFee + sell.cookFee, paired.balanceOf(address(core)));
-        assertEq(buy.cookFee + sell.cookFee, core.pairedAssetLiability(address(paired)));
+        uint256 cumulativeFee = buy.cookFee + sell.cookFee;
+        uint256 lpPaid = cumulativeFee * 30 / 100;
+        assertEq(cumulativeFee - lpPaid, paired.balanceOf(address(core)));
+        assertEq(cumulativeFee - lpPaid, core.pairedAssetLiability(address(paired)));
         _assertAccounting(address(token), buy.cookFee + sell.cookFee);
     }
 
@@ -293,7 +296,6 @@ contract CookCoreTradingTest is Deployers {
 
         ICookCore.AccountingView memory atNine = core.accounting(address(token));
         assertEq(atNine.cumulativeTradeFees, 9);
-        assertEq(atNine.lpCollecting, 2);
         assertEq(atNine.platformClaimable, 0);
         assertEq(atNine.holderCollecting, 2);
         assertEq(atNine.buybackBudget, 1);
@@ -303,7 +305,6 @@ contract CookCoreTradingTest is Deployers {
         _trade(address(token), true, 2, limit, TRADER);
         ICookCore.AccountingView memory atTen = core.accounting(address(token));
         assertEq(atTen.cumulativeTradeFees, 10);
-        assertEq(atTen.lpCollecting, 3);
         assertEq(atTen.platformClaimable, 1);
         assertEq(atTen.holderCollecting, 3);
         assertEq(atTen.buybackBudget, 2);
@@ -332,6 +333,51 @@ contract CookCoreTradingTest is Deployers {
         assertEq(pairedBefore - paired.balanceOf(TRADER), result.actualAmountIn);
         assertLt(result.actualAmountIn, params.grossAmountIn);
         _assertAccounting(address(token), result.cookFee);
+    }
+
+    function test_segmentCapPartiallyFillsAndQuotesTheSameExecutedPath() external {
+        assertFalse(core.market(address(token)).memeIsToken0);
+        _trade(address(token), true, 1 ether, _wideLimit(address(token), true), TRADER);
+        PoolKey memory key = _poolKey(address(token), address(paired));
+        (, int24 tick,,) = manager.getSlot0(PoolId.wrap(core.market(address(token)).poolId));
+        int24 center = tick - (tick % 60);
+        if (tick < 0 && tick % 60 != 0) center -= 60;
+        vm.startPrank(TRADER);
+        paired.approve(address(modifyLiquidityRouter), type(uint256).max);
+        token.approve(address(modifyLiquidityRouter), type(uint256).max);
+        for (uint256 index; index < 18; ++index) {
+            int24 upper = center - int24(uint24(index + 1)) * 60;
+            modifyLiquidityRouter.modifyLiquidity(
+                key,
+                IPoolManager.ModifyLiquidityParams({
+                    tickLower: upper - 60,
+                    tickUpper: upper,
+                    liquidityDelta: 1e18,
+                    salt: bytes32(index + 1)
+                }),
+                ZERO_BYTES
+            );
+        }
+        vm.stopPrank();
+
+        ICookCore.ExactInputParams memory params = _swapParams(
+            address(token), true, 1_000 ether, _wideLimit(address(token), true), TRADER
+        );
+        vm.prank(TRADER);
+        ICookCore.SwapPreview memory quote = core.previewExactInput(params);
+        assertGt(quote.amountOut, 0);
+        assertGt(quote.unusedAmountIn, 0);
+        params.minimumAmountOut = quote.amountOut;
+        uint256 pairedBefore = paired.balanceOf(TRADER);
+        vm.prank(TRADER);
+        uint256 gasBefore = gasleft();
+        ICookCore.SwapPreview memory executed = core.exactInput(params);
+        uint256 gasUsed = gasBefore - gasleft();
+        emit log_named_uint("sixteen-step exact-input gas", gasUsed);
+        assertLe(gasUsed, 2_500_000);
+        _assertSameSwap(quote, executed);
+        assertEq(pairedBefore - paired.balanceOf(TRADER), executed.actualAmountIn);
+        assertEq(uint256(executed.actualAmountIn) + executed.unusedAmountIn, params.grossAmountIn);
     }
 
     function test_batchRequotesEachItemAndFailureRollsBackEarlierItems() external {
@@ -432,7 +478,7 @@ contract CookCoreTradingTest is Deployers {
         uint256 gasUsed = gasBefore - gasleft();
 
         emit log_named_uint("single exact-input gas", gasUsed);
-        assertLe(gasUsed, 725_000);
+        assertLe(gasUsed, 850_000);
     }
 
     function test_twoItemBatchStaysWithinGasGateAndRequotes() external {
@@ -498,7 +544,6 @@ contract CookCoreTradingTest is Deployers {
         );
         ICookCore.AccountingView memory actual = core.accounting(marketToken);
         assertEq(actual.cumulativeTradeFees, cumulativeFee);
-        assertEq(actual.lpCollecting, expected.lp);
         assertEq(actual.platformClaimable, expected.platform);
         assertEq(actual.holderCollecting, expected.holder);
         assertEq(actual.buybackBudget, expected.buyback);

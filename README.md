@@ -4,6 +4,7 @@ COOK Smart Contract
 ## 产品与合约设计
 
 - [COOK V1 合约产品设计](docs/COOK-contract-product-design.md)：面向产品、前端和合约团队的产品周期、关键公式、资金流和架构基线。
+- [D08 Creator 初始 LP 收益权](docs/specs/d08-creator-lp-rewards.md)：当前 LP 收益归属、分段成交、Creator 领取及新的经济验收口径。
 - [协议参考核验笔记](docs/references/protocol-research.md)：成熟协议的参考范围、第一方资料及待验证事项。
 - [设计复核记录](docs/reviews/design-final-review.md)：已修正问题、各合约公式、边界覆盖、数值核对及实现关卡。
 - [合约实施计划](docs/COOK-contract-implementation-plan.md)：优先级、待确认项、技术验证、实现依赖与测试验收标准。
@@ -30,6 +31,7 @@ make test
 make abi
 make anvil-smoke
 make t02-fork
+make d08-fork
 make deploy-core-fork-test
 ```
 

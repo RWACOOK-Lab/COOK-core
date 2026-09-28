@@ -7,6 +7,7 @@ interface ICookCore {
     struct RegisterMarketParams {
         address token;
         address pairedAsset;
+        address creator;
         address devRecipient;
         bytes32 poolId;
         uint16 tradeFeeBps;
@@ -42,6 +43,7 @@ interface ICookCore {
 
     struct MarketView {
         address pairedAsset;
+        address creator;
         address devRecipient;
         bytes32 poolId;
         uint16 tradeFeeBps;
@@ -61,14 +63,10 @@ interface ICookCore {
         uint128 holderCollecting;
         uint128 holderReleasing;
         uint128 holderRescheduleReserve;
-        uint128 lpCollecting;
-        uint128 lpReleasing;
-        uint128 lpRescheduleReserve;
         uint128 buybackBudget;
         uint128 devClaimable;
         uint128 platformClaimable;
         uint128 tradeSplitReserve;
-        uint128 launchSplitReserve;
         uint256 cumulativeTradeFees;
         uint256 cumulativeLaunchRevenue;
     }
@@ -101,14 +99,10 @@ interface ICookCore {
     event HolderBudgetRedirected(address indexed token, uint256 amount);
     event HolderDividendsClaimed(address indexed token, address indexed holder, uint256 amount);
     event LpRewardsDonated(address indexed token, uint256 amount);
-    event LaunchRevenueRecycled(
-        address indexed token,
-        uint256 revenue,
-        uint256 holderAmount,
-        uint256 buybackAmount,
-        uint256 devAmount
+    event CreatorRewardsAccrued(address indexed token, uint256 pairedAmount, uint256 memeAmount);
+    event CreatorIncomeClaimed(
+        address indexed token, address indexed creator, uint256 pairedAmount, uint256 memeAmount
     );
-    event LaunchMemeRevenueBurned(address indexed token, uint256 amount);
     event BuybackExecuted(
         address indexed token,
         address indexed caller,
@@ -163,9 +157,16 @@ interface ICookCore {
     function executeBuyback(address token) external returns (uint256 spent, uint256 burned);
     function settleLaunchPosition(address token)
         external
-        returns (uint256 pairedRevenue, uint256 memeBurned);
+        returns (uint256 pairedRevenue, uint256 memeRevenue);
     function claimDevIncome(address token) external returns (uint256 amount);
     function claimPlatformIncome(address token) external returns (uint256 amount);
+    function claimCreatorIncome(address token)
+        external
+        returns (uint256 pairedAmount, uint256 memeAmount);
+    function creatorClaimable(address token)
+        external
+        view
+        returns (uint256 pairedAmount, uint256 memeAmount);
 
     function market(address token) external view returns (MarketView memory);
     function accounting(address token) external view returns (AccountingView memory);

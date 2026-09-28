@@ -2,7 +2,9 @@
 pragma solidity 0.8.26;
 
 import { IPoolManager } from "v4-core/src/interfaces/IPoolManager.sol";
+import { SqrtPriceMath } from "v4-core/src/libraries/SqrtPriceMath.sol";
 import { StateLibrary } from "v4-core/src/libraries/StateLibrary.sol";
+import { TickMath } from "v4-core/src/libraries/TickMath.sol";
 import { PoolId } from "v4-core/src/types/PoolId.sol";
 import { CookEconomicReviewTest } from "./CookEconomicReview.t.sol";
 import { CookToken } from "../../src/CookToken.sol";
@@ -19,6 +21,108 @@ contract CookEconomicSimulationTest is CookEconomicReviewTest {
         address pairedAsset;
         uint128 initialFdv;
         uint128 attackerInput;
+    }
+
+    function test_simulation_CreatorKeepsEarnedFeesAcrossEmptyRange_MemeToken0() external {
+        _assertCreatorFeesAcrossEmptyRange(HIGH_PAIRED);
+    }
+
+    function test_simulation_CreatorKeepsEarnedFeesAcrossEmptyRange_MemeToken1() external {
+        _assertCreatorFeesAcrossEmptyRange(LOW_PAIRED);
+    }
+
+    function test_simulation_RecoveryFeeBelongsToCreatorImmediately() external {
+        CookToken meme = _createExhaustedNarrowLaunchMarket(HIGH_PAIRED);
+        core.settleLaunchPosition(address(meme));
+        vm.warp(14_400);
+        _reviewSwap(meme, TRADER, 1 ether, false);
+        (uint256 pairedRevenue,) = core.settleLaunchPosition(address(meme));
+        assertGt(pairedRevenue, 0);
+        vm.warp(19_800);
+        (pairedRevenue,) = core.settleLaunchPosition(address(meme));
+        assertEq(pairedRevenue, 0);
+    }
+
+    function _assertCreatorFeesAcrossEmptyRange(address pairedAsset) private {
+        CookToken meme = _createExhaustedNarrowLaunchMarket(pairedAsset);
+        PoolId poolId = PoolId.wrap(core.market(address(meme)).poolId);
+
+        assertEq(manager.getLiquidity(poolId), 0, "buy must leave the narrow LP range");
+        assertGt(meme.balanceOf(TRADER), 1 ether);
+        (uint256 firstRevenue,) = core.settleLaunchPosition(address(meme));
+        assertGt(firstRevenue, 0);
+        (uint256 claimableBefore,) = core.creatorClaimable(address(meme));
+        assertEq(claimableBefore, firstRevenue);
+        vm.warp(14_400);
+        ICookCore.SwapPreview memory recovery = _reviewSwap(meme, TRADER, 1 ether, false);
+        assertGt(manager.getLiquidity(poolId), 0, "swap must restore active liquidity");
+        assertGt(recovery.cookFee, 0);
+        (uint256 secondRevenue,) = core.settleLaunchPosition(address(meme));
+        assertGt(secondRevenue, 0);
+        (uint256 claimableAfter,) = core.creatorClaimable(address(meme));
+        assertEq(claimableAfter, claimableBefore + secondRevenue);
+    }
+
+    function _createExhaustedNarrowLaunchMarket(address pairedAsset)
+        private
+        returns (CookToken meme)
+    {
+        vm.warp(7_200);
+        meme = _createNarrowLaunchMarket(pairedAsset);
+        _reviewFundAndApprove(meme, TRADER, 100 ether, pairedAsset);
+        _reviewSwap(meme, TRADER, 100 ether, true);
+    }
+
+    function _createNarrowLaunchMarket(address pairedAsset) private returns (CookToken meme) {
+        // A shallow launch range makes the otherwise capital-intensive empty-range
+        // transition reachable through ordinary V4 swaps in this regression test.
+        vm.prank(address(factory));
+        meme = new CookToken(
+            "Narrow launch", "NARROW", 21_000_000 ether, address(core), address(manager)
+        );
+        bool memeIsToken0 = address(meme) < pairedAsset;
+        int24 lower = memeIsToken0 ? int24(0) : -60;
+        int24 upper = memeIsToken0 ? int24(60) : int24(0);
+        uint128 liquidity = 1e22;
+        uint256 pooledMeme = memeIsToken0
+            ? SqrtPriceMath.getAmount0Delta(
+                TickMath.getSqrtPriceAtTick(lower),
+                TickMath.getSqrtPriceAtTick(upper),
+                liquidity,
+                true
+            )
+            : SqrtPriceMath.getAmount1Delta(
+                TickMath.getSqrtPriceAtTick(lower),
+                TickMath.getSqrtPriceAtTick(upper),
+                liquidity,
+                true
+            );
+
+        vm.startPrank(address(factory));
+        core.registerMarket(
+            ICookCore.RegisterMarketParams({
+                token: address(meme),
+                pairedAsset: pairedAsset,
+                creator: CREATOR,
+                devRecipient: DEV,
+                poolId: core.computePoolId(address(meme), pairedAsset),
+                tradeFeeBps: 200,
+                holderWeight: 30,
+                buybackWeight: 20,
+                devWeight: 10,
+                launchTickLower: lower,
+                launchTickUpper: upper,
+                launchPositionSalt: bytes32(0)
+            })
+        );
+        meme.transfer(address(core), pooledMeme);
+        core.seedLaunchPosition(
+            address(meme),
+            TickMath.getSqrtPriceAtTick(memeIsToken0 ? lower : upper),
+            liquidity,
+            pooledMeme
+        );
+        vm.stopPrank();
     }
 
     function test_simulation_ZeroLiquidityGapRestartsTheFullHistoryWindow() external {
@@ -189,10 +293,12 @@ contract CookEconomicSimulationTest is CookEconomicReviewTest {
         _reviewRoundTrips(meme, TRADER, 10_000 ether, 10);
         vm.warp(14_400);
         core.settleLaunchPosition(address(meme));
+        vm.prank(CREATOR);
+        core.claimCreatorIncome(address(meme));
         core.claimDevIncome(address(meme));
 
         _reviewFundAndApprove(meme, DEV, 100 ether, scenario.pairedAsset);
-        uint256 attackerBefore = pairedAsset.balanceOf(DEV);
+        uint256 attackerBefore = pairedAsset.balanceOf(DEV) + pairedAsset.balanceOf(CREATOR);
         _reviewSwap(meme, DEV, scenario.attackerInput, true);
         uint256 totalSpent;
         uint256 rejected;
@@ -221,8 +327,11 @@ contract CookEconomicSimulationTest is CookEconomicReviewTest {
         assertEq(meme.balanceOf(DEV), 0);
         vm.warp(block.timestamp + 7_200);
         core.settleLaunchPosition(address(meme));
+        vm.prank(CREATOR);
+        core.claimCreatorIncome(address(meme));
         core.claimDevIncome(address(meme));
-        pnl = int256(pairedAsset.balanceOf(DEV)) - int256(attackerBefore);
+        pnl = int256(pairedAsset.balanceOf(DEV) + pairedAsset.balanceOf(CREATOR))
+            - int256(attackerBefore);
         emit log_named_uint("ten-window buyback spend (raw)", totalSpent);
     }
 

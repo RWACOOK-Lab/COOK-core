@@ -52,6 +52,7 @@ const runDirectory = requiredEnv("T02_RUN_DIR");
 const localRpcUrl = requiredEnv("T02_LOCAL_RPC_URL");
 const deploymentOutput = requiredEnv("T02_DEPLOYMENT_OUTPUT");
 const expectedForkBlock = BigInt(requiredEnv("T02_FORK_BLOCK"));
+const minDeployerBalance = BigInt(process.env.T02_MIN_DEPLOYER_BALANCE_WEI ?? "100000000000000000");
 const evidencePath = path.join(runDirectory, "evidence.json");
 
 if (!/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/?$/.test(localRpcUrl)) {
@@ -236,8 +237,10 @@ function parseReceiptLogs(receipt, decoders) {
         for (const decoder of decoders) {
             try {
                 parsed = decoder.interface.parseLog(log);
-                contract = decoder.name;
-                break;
+                if (parsed) {
+                    contract = decoder.name;
+                    break;
+                }
             } catch {
                 // A receipt can contain PoolManager, ERC-20 and protocol events.
             }
@@ -554,13 +557,6 @@ function tradeEntitlements(total, { holderWeight, buybackWeight, devWeight }) {
     };
 }
 
-function launchEntitlements(total, { holderWeight, buybackWeight, devWeight }) {
-    const holder = (total * BigInt(holderWeight)) / 60n;
-    const buyback = (total * BigInt(buybackWeight)) / 60n;
-    const dev = (total * BigInt(devWeight)) / 60n;
-    return { holder, buyback, dev, reserve: total - holder - buyback - dev };
-}
-
 async function expectedHolderFromIndex(token, holderAddress) {
     const [checkpointIndex, claimable, personalRemainder] =
         await token.holderState(holderAddress);
@@ -757,17 +753,14 @@ async function snapshot(label, contracts) {
                       holderCollecting: accounting.holderCollecting,
                       holderReleasing: accounting.holderReleasing,
                       holderRescheduleReserve: accounting.holderRescheduleReserve,
-                      lpCollecting: accounting.lpCollecting,
-                      lpReleasing: accounting.lpReleasing,
-                      lpRescheduleReserve: accounting.lpRescheduleReserve,
                       buybackBudget: accounting.buybackBudget,
                       devClaimable: accounting.devClaimable,
                       platformClaimable: accounting.platformClaimable,
                       tradeSplitReserve: accounting.tradeSplitReserve,
-                      launchSplitReserve: accounting.launchSplitReserve,
                       cumulativeTradeFees: accounting.cumulativeTradeFees,
                       cumulativeLaunchRevenue: accounting.cumulativeLaunchRevenue
                   },
+                  creatorClaimable: serializeResult(await core.creatorClaimable(token.target)),
                   observation: {
                       count: observation.count,
                       index: observation.index,
@@ -814,9 +807,9 @@ async function main() {
         throw new Error(`PoolManager runtime hash mismatch: ${poolManagerHash}`);
     }
     const deployerInitialBalance = await provider.getBalance(deployer.address);
-    if (deployerInitialBalance < parseEther("0.5")) {
+    if (deployerInitialBalance < minDeployerBalance) {
         throw new Error(
-            `deployer must own at least 0.5 forked Sepolia ETH, got ${formatEther(deployerInitialBalance)}`
+            `deployer must own at least ${formatEther(minDeployerBalance)} forked Sepolia ETH, got ${formatEther(deployerInitialBalance)}`
         );
     }
     for (const [name, wallet] of Object.entries(roles)) {
@@ -1194,7 +1187,7 @@ async function main() {
         decoders
     });
 
-    let marketATradeFees = [
+    const marketAInitialTrades = [
         firstBuy,
         creatorBuy,
         traderABuy,
@@ -1205,7 +1198,13 @@ async function main() {
         lpDBuy,
         creatorSell,
         traderASell
-    ].reduce((sum, trade) => sum + trade.preview.cookFee, 0n);
+    ];
+    let marketATradeFees = marketAInitialTrades.reduce((sum, trade) => sum + trade.preview.cookFee, 0n);
+    const marketALpDonated = marketAInitialTrades.reduce(
+        (sum, trade) => sum + findEvents(trade.receipt, core.interface, "LpRewardsDonated")
+            .reduce((amount, event) => amount + event.args.amount, 0n),
+        0n
+    );
     const marketBTradeFees = marketBFirstBuy.preview.cookFee + marketBCreatorBuy.preview.cookFee;
     const expectedTradeA = tradeEntitlements(marketATradeFees, {
         holderWeight: 30,
@@ -1220,14 +1219,19 @@ async function main() {
     const accountingAfterTradesA = await core.accounting(predictedToken);
     const accountingAfterTradesB = await core.accounting(predictedTokenB);
     await checkExact("market A cumulative trade fees", accountingAfterTradesA.cumulativeTradeFees, marketATradeFees);
-    await checkExact("market A LP allocation", accountingAfterTradesA.lpCollecting, expectedTradeA.lp);
+    await checkExact("market A LP allocation donated to V4", marketALpDonated, expectedTradeA.lp);
     await checkExact("market A holder allocation", accountingAfterTradesA.holderCollecting, expectedTradeA.holder);
     await checkExact("market A buyback allocation", accountingAfterTradesA.buybackBudget, expectedTradeA.buyback);
     await checkExact("market A dev allocation", accountingAfterTradesA.devClaimable, expectedTradeA.dev);
     await checkExact("market A platform allocation", accountingAfterTradesA.platformClaimable, expectedTradeA.platform);
     await checkExact("market A trade reserve", accountingAfterTradesA.tradeSplitReserve, expectedTradeA.reserve);
     await checkExact("market B cumulative trade fees", accountingAfterTradesB.cumulativeTradeFees, marketBTradeFees);
-    await checkExact("market B LP allocation", accountingAfterTradesB.lpCollecting, expectedTradeB.lp);
+    const marketBLpDonated = [marketBFirstBuy, marketBCreatorBuy].reduce(
+        (sum, trade) => sum + findEvents(trade.receipt, core.interface, "LpRewardsDonated")
+            .reduce((amount, event) => amount + event.args.amount, 0n),
+        0n
+    );
+    await checkExact("market B LP allocation donated to V4", marketBLpDonated, expectedTradeB.lp);
     await checkExact("market B holder allocation", accountingAfterTradesB.holderCollecting, expectedTradeB.holder);
     await checkExact("market B buyback allocation", accountingAfterTradesB.buybackBudget, expectedTradeB.buyback);
     await checkExact("market B dev allocation", accountingAfterTradesB.devClaimable, expectedTradeB.dev);
@@ -1401,7 +1405,7 @@ async function main() {
         lpTokenId: fullA.tokenId
     });
 
-    await step(10, "Advance through half and full holder/LP release windows");
+    await step(10, "Advance through half and full holder release windows");
     const firstTradeBlock = await provider.getBlock(firstBuy.receipt.blockNumber);
     const releaseBucketStart = firstTradeBlock.timestamp - (firstTradeBlock.timestamp % 3600);
     const halfTarget = releaseBucketStart + 5_400;
@@ -1587,7 +1591,7 @@ async function main() {
         currency1: token1
     });
 
-    await step(12, "Exit one LP, run a second reward window, and verify multi-holder/multi-LP results");
+    await step(12, "Exit one LP, run a second holder window, and verify new LP fees");
     const fullB = lpPositions[1];
     const fullBDecreasePlan = decreasePositionPlan({
         tokenId: fullB.tokenId,
@@ -1596,7 +1600,7 @@ async function main() {
         currency1: token1
     });
     await recordTransaction(
-        "fullB exits before second LP reward window",
+        "fullB exits before later trades",
         fullB.ownerRole,
         positionManager
             .connect(roles[fullB.ownerRole])
@@ -1625,6 +1629,7 @@ async function main() {
     );
     fullB.exited = true;
 
+    const activeLiquidityBeforeSecondIncomeTrade = await stateView.getLiquidity(poolId);
     const secondWindowIncomeTrade = await executeSwap({
         label: "second-window income trade",
         roleName: "traderA",
@@ -1635,6 +1640,11 @@ async function main() {
         decoders
     });
     marketATradeFees += secondWindowIncomeTrade.preview.cookFee;
+    const secondIncomeDonation = findEvents(
+        secondWindowIncomeTrade.receipt,
+        core.interface,
+        "LpRewardsDonated"
+    ).reduce((sum, item) => sum + item.args.amount, 0n);
     const tradeEntitlementsBeforeSecondTrigger = tradeEntitlements(marketATradeFees, {
         holderWeight: 30,
         buybackWeight: 20,
@@ -1672,12 +1682,19 @@ async function main() {
             secondWindowSupplyBeforeRelease
         }
     );
-    const secondDonation = findEvents(
+    const secondTriggerDonation = findEvents(
         secondWindowTrigger.receipt,
         core.interface,
         "LpRewardsDonated"
     ).reduce((sum, item) => sum + item.args.amount, 0n);
-    const secondFeeGrowthDelta = (secondDonation * Q128) / activeLiquidityBeforeSecondDonation;
+    await checkExact(
+        "active liquidity unchanged between second-window trades",
+        activeLiquidityBeforeSecondDonation,
+        activeLiquidityBeforeSecondIncomeTrade
+    );
+    const secondFeeGrowthDelta =
+        (secondIncomeDonation * Q128) / activeLiquidityBeforeSecondIncomeTrade
+        + (secondTriggerDonation * Q128) / activeLiquidityBeforeSecondDonation;
     const secondWindowAfter = await provider.getBlock("latest");
     evidence.steps.at(-1).details = {
         timestampBefore: secondWindowBefore.timestamp,
@@ -1760,13 +1777,16 @@ async function main() {
             `${position.name} second-window absolute LP reward`,
             claim.pairedDelta,
             expectedPairedReward,
-            { secondDonation, activeLiquidityBeforeSecondDonation, secondFeeGrowthDelta }
+            { secondIncomeDonation, secondTriggerDonation, activeLiquidityBeforeSecondDonation, secondFeeGrowthDelta }
         );
     }
 
-    await step(13, "Recycle launch-position revenue and validate fixed beneficiaries");
+    await step(13, "Settle locked launch-position fees to the fixed Creator");
     const coreCaller = core.connect(roles.buybackCaller);
     const accountingBeforeSettlement = await core.accounting(predictedToken);
+    const creatorBeforeSettlement = await core.creatorClaimable(predictedToken);
+    const liabilityBeforeSettlement = await core.pairedAssetLiability(paired.target);
+    const supplyBeforeSettlement = await token.totalSupply();
     const settlementPreview = await coreCaller.settleLaunchPosition.staticCall(predictedToken);
     line(`LAUNCH SETTLEMENT preview=${jsonValue(serializeResult(settlementPreview))}`);
     const settlementReceipt = await recordTransaction(
@@ -1775,44 +1795,86 @@ async function main() {
         coreCaller.settleLaunchPosition(predictedToken, { gasLimit: 1_000_000n }),
         decoders
     );
-    const settlementEvent = findEvent(settlementReceipt, core.interface, "LaunchRevenueRecycled");
-    const launchExpected = launchEntitlements(settlementEvent.args.revenue, {
-        holderWeight: 30,
-        buybackWeight: 20,
-        devWeight: 10
-    });
-    await checkExact("launch preview revenue matches event", settlementPreview.pairedRevenue, settlementEvent.args.revenue);
-    await checkExact("launch holder allocation", settlementEvent.args.holderAmount, launchExpected.holder);
-    await checkExact("launch buyback allocation", settlementEvent.args.buybackAmount, launchExpected.buyback);
-    await checkExact("launch dev allocation", settlementEvent.args.devAmount, launchExpected.dev);
+    const settlementEvent = findEvent(settlementReceipt, core.interface, "CreatorRewardsAccrued");
+    await checkExact("launch paired preview matches event", settlementPreview.pairedRevenue, settlementEvent.args.pairedAmount);
+    await checkExact("launch MEME preview matches event", settlementPreview.memeRevenue, settlementEvent.args.memeAmount);
+    await checkCondition("launch position accrued Creator income", settlementPreview.pairedRevenue + settlementPreview.memeRevenue > 0n);
     const accountingAfterSettlement = await core.accounting(predictedToken);
     await checkExact(
-        "launch cumulative revenue delta",
+        "launch cumulative paired revenue delta",
         accountingAfterSettlement.cumulativeLaunchRevenue - accountingBeforeSettlement.cumulativeLaunchRevenue,
-        settlementEvent.args.revenue
+        settlementPreview.pairedRevenue
     );
     await checkExact(
-        "launch dev ledger delta",
+        "launch settlement leaves Dev entitlement unchanged",
         accountingAfterSettlement.devClaimable - accountingBeforeSettlement.devClaimable,
-        launchExpected.dev
+        0n
     );
     await checkExact(
-        "launch buyback ledger delta",
+        "launch settlement leaves buyback budget unchanged",
         accountingAfterSettlement.buybackBudget - accountingBeforeSettlement.buybackBudget,
-        launchExpected.buyback
+        0n
     );
     await checkExact(
-        "launch holder collecting delta",
+        "launch settlement leaves holder allocation unchanged",
         accountingAfterSettlement.holderCollecting - accountingBeforeSettlement.holderCollecting,
-        launchExpected.holder
+        0n
     );
     await checkExact(
-        "launch split reserve",
-        accountingAfterSettlement.launchSplitReserve,
-        launchExpected.reserve
+        "launch settlement adds only paired revenue to Core liability",
+        (await core.pairedAssetLiability(paired.target)) - liabilityBeforeSettlement,
+        settlementPreview.pairedRevenue
+    );
+    await checkExact("launch settlement does not burn MEME", await token.totalSupply(), supplyBeforeSettlement);
+    const creatorAfterSettlement = await core.creatorClaimable(predictedToken);
+    await checkExact(
+        "Creator paired claimable delta",
+        creatorAfterSettlement.pairedAmount - creatorBeforeSettlement.pairedAmount,
+        settlementPreview.pairedRevenue
+    );
+    await checkExact(
+        "Creator MEME claimable delta",
+        creatorAfterSettlement.memeAmount - creatorBeforeSettlement.memeAmount,
+        settlementPreview.memeRevenue
+    );
+    await expectFailure(
+        "non-Creator cannot claim launch-position income",
+        "observer",
+        "UnauthorizedCallback",
+        () => core.connect(roles.observer).claimCreatorIncome.staticCall(predictedToken),
+        core.interface
+    );
+    const creatorPairedBeforeClaim = await paired.balanceOf(roles.creator.address);
+    const creatorMemeBeforeClaim = await token.balanceOf(roles.creator.address);
+    const creatorClaimReceipt = await recordTransaction(
+        "Creator claims launch-position income",
+        "creator",
+        core.connect(roles.creator).claimCreatorIncome(predictedToken, { gasLimit: 500_000n }),
+        decoders
+    );
+    const creatorClaimEvent = findEvent(creatorClaimReceipt, core.interface, "CreatorIncomeClaimed");
+    await checkExact("Creator claim paired event", creatorClaimEvent.args.pairedAmount, creatorAfterSettlement.pairedAmount);
+    await checkExact("Creator claim MEME event", creatorClaimEvent.args.memeAmount, creatorAfterSettlement.memeAmount);
+    await checkExact(
+        "Creator paired balance delta",
+        (await paired.balanceOf(roles.creator.address)) - creatorPairedBeforeClaim,
+        creatorAfterSettlement.pairedAmount
+    );
+    await checkExact(
+        "Creator MEME balance delta",
+        (await token.balanceOf(roles.creator.address)) - creatorMemeBeforeClaim,
+        creatorAfterSettlement.memeAmount
+    );
+    const creatorAfterClaim = await core.creatorClaimable(predictedToken);
+    await checkExact("Creator paired claim cleared", creatorAfterClaim.pairedAmount, 0n);
+    await checkExact("Creator MEME claim cleared", creatorAfterClaim.memeAmount, 0n);
+    await checkExact(
+        "Creator claim releases paired liability",
+        (await core.pairedAssetLiability(paired.target)) - liabilityBeforeSettlement,
+        0n
     );
 
-    await step(14, "Execute repeated buybacks, enforce income refresh, and resume after launch income");
+    await step(14, "Execute repeated buybacks and enforce trade-income refresh");
     const { before: stabilizationBefore, after: stabilizationAfter } =
         await advanceTimeAndMine(1_801);
     evidence.steps.at(-1).details = {
@@ -1961,7 +2023,7 @@ async function main() {
         jsonValue(serializeResult(accountingAfterTradesB))
     );
     await checkExact("market A final cumulative trade fees", accountingBeforeDevA.cumulativeTradeFees, marketATradeFees);
-    await checkExact("market A total dev entitlement", accountingBeforeDevA.devClaimable, finalExpectedTradeA.dev + launchExpected.dev);
+    await checkExact("market A total dev entitlement", accountingBeforeDevA.devClaimable, finalExpectedTradeA.dev);
     await checkExact("market B total dev entitlement", accountingBeforeDevB.devClaimable, expectedTradeB.dev);
 
     const devABefore = await paired.balanceOf(roles.dev.address);
@@ -2055,7 +2117,7 @@ async function main() {
     await checkExact("native platform fees cleared", await factory.nativePlatformFeesAccrued(), 0n);
 
     const finalHolderClaims = await claimAllHolders({
-        label: "final launch/refresh release window",
+        label: "final trade-income release window",
         holderRoleNames: marketAEligibleHolderRoles,
         token,
         core,
@@ -2067,10 +2129,9 @@ async function main() {
         positiveClaimants: finalHolderClaims.results.filter((item) => item.actual > 0n).map((item) => item.roleName)
     });
     const finalIndependentHolderBudget =
-        finalExpectedTradeA.holder - tradeEntitlementsBeforeSecondTrigger.holder
-        + launchExpected.holder;
+        finalExpectedTradeA.holder - tradeEntitlementsBeforeSecondTrigger.holder;
     await checkCondition(
-        "final holder window aggregate matches independent trade/launch budget within per-holder dust",
+        "final holder window aggregate matches independent trade budget within per-holder dust",
         absoluteDifference(finalHolderClaims.totalActual, finalIndependentHolderBudget)
             <= BigInt(marketAEligibleHolderRoles.length),
         {

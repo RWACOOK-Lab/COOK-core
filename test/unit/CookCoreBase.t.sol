@@ -21,9 +21,7 @@ contract CookCoreCreditHarness is CookCore {
             revert InsufficientAssetBacking();
         }
         CookTypes.AccountingState storage state = _accounting[token];
-        if (purpose == CookTypes.Purpose.Lp) {
-            state.ledger.lp = CookRewardMath.addAccountedIncome(state.ledger.lp, amount);
-        } else if (purpose == CookTypes.Purpose.Platform) {
+        if (purpose == CookTypes.Purpose.Platform) {
             state.ledger.platform = CookRewardMath.addAccountedIncome(state.ledger.platform, amount);
         } else if (purpose == CookTypes.Purpose.Holder) {
             state.holderStream.currentCollected =
@@ -297,6 +295,7 @@ contract CookCoreBaseTest is Test {
         params = ICookCore.RegisterMarketParams({
             token: token_,
             pairedAsset: paired_,
+            creator: address(this),
             devRecipient: dev_,
             poolId: poolId_,
             tradeFeeBps: 200,

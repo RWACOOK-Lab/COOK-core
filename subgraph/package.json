@@ -1,0 +1,25 @@
+{
+  "name": "@cook-protocol/subgraph",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Standalone subgraph for COOK markets and the COOK AssetRegistry",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20 <23"
+  },
+  "scripts": {
+    "prepare:manifest": "node scripts/render-manifest.mjs",
+    "codegen": "graph codegen subgraph.yaml",
+    "build": "graph build subgraph.yaml",
+    "test": "npm run test:config && npm run test:mappings",
+    "test:config": "node --test tests/*.test.mjs",
+    "test:mappings": "npm run codegen && graph test --version 0.6.0",
+    "check": "npm test && npm run build"
+  },
+  "devDependencies": {
+    "@graphprotocol/graph-cli": "0.98.1",
+    "@graphprotocol/graph-ts": "0.38.2",
+    "matchstick-as": "0.6.0",
+    "yaml": "2.9.1"
+  }
+}

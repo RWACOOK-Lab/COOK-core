@@ -46,6 +46,7 @@ contract CookCore is ICookCore, ICookCoreIssuance, ICookCoreSwapCallbacks, ICook
     mapping(address token => CookTypes.MarketState) internal _markets;
     mapping(address token => CookTypes.AccountingState) internal _accounting;
     mapping(address token => CookTypes.ObservationState) internal _observations;
+    mapping(address token => CookTypes.CreatorRewards) internal _creatorRewards;
     mapping(bytes32 poolId => address token) internal tokenForPool;
     mapping(address pairedAsset => CookTypes.AssetLiability liability)
         public
@@ -96,6 +97,7 @@ contract CookCore is ICookCore, ICookCoreIssuance, ICookCoreSwapCallbacks, ICook
 
         _markets[params.token] = CookTypes.MarketState({
             pairedAsset: params.pairedAsset,
+            creator: params.creator,
             devRecipient: params.devRecipient,
             poolId: params.poolId,
             launchPositionSalt: params.launchPositionSalt,
@@ -119,8 +121,6 @@ contract CookCore is ICookCore, ICookCoreIssuance, ICookCoreSwapCallbacks, ICook
         CookTypes.AccountingState storage accounting_ = _accounting[params.token];
         accounting_.holderStream.currentStart = uint40(CookRewardMath.bucketStart(timestamp));
         accounting_.holderStream.lastUpdate = timestamp;
-        accounting_.lpStream.currentStart = uint40(CookRewardMath.bucketStart(timestamp));
-        accounting_.lpStream.lastUpdate = timestamp;
         accounting_.holderCollapseTimestamp = type(uint40).max;
         emit MarketRegistered(params.token, params.pairedAsset, expectedPoolId);
     }
@@ -197,8 +197,9 @@ contract CookCore is ICookCore, ICookCoreIssuance, ICookCoreSwapCallbacks, ICook
         address token = abi.decode(data, (address));
         if (token != activeToken) revert UnauthorizedCallback();
         CookTypes.MarketState storage state = _requireMarket(token);
-        (uint256 pairedRevenue, uint256 memeBurned) = CookLaunchSettlement.settle(
+        (uint256 pairedRevenue, uint256 memeRevenue) = CookLaunchSettlement.settle(
             _accounting[token],
+            _creatorRewards[token],
             pairedAssetLiability[state.pairedAsset],
             state,
             _observations[token],
@@ -207,7 +208,7 @@ contract CookCore is ICookCore, ICookCoreIssuance, ICookCoreSwapCallbacks, ICook
             _poolKey(token, state.pairedAsset),
             uint40(block.timestamp)
         );
-        result = abi.encode(pairedRevenue, memeBurned);
+        result = abi.encode(pairedRevenue, memeRevenue);
     }
 
     function beforeSwap(
@@ -215,20 +216,17 @@ contract CookCore is ICookCore, ICookCoreIssuance, ICookCoreSwapCallbacks, ICook
         PoolKey calldata key,
         IPoolManager.SwapParams calldata params,
         bytes calldata hookData
-    ) external returns (bytes4, BeforeSwapDelta, uint24) {
+    ) external view returns (bytes4, BeforeSwapDelta, uint24) {
         (BeforeSwapDelta delta, uint24 hookFee) = CookHooks.beforeSwap(
             tokenForPool,
             _markets,
-            _accounting,
-            pairedAssetLiability,
             _execution,
             poolManager,
             swapExecutor,
             sender,
             key,
             params,
-            hookData,
-            uint40(block.timestamp)
+            hookData
         );
         return (this.beforeSwap.selector, delta, hookFee);
     }
@@ -257,16 +255,16 @@ contract CookCore is ICookCore, ICookCoreIssuance, ICookCoreSwapCallbacks, ICook
         return (this.afterSwap.selector, hookDelta);
     }
 
-    function materializeTradeFee(address token, uint128 fee) external override {
+    function materializeTradeFee(address token, uint128 fee, uint128 lpPaid) external override {
         CookHooks.materializeTradeFee(
             _markets,
             _accounting,
             pairedAssetLiability,
             _execution,
-            poolManager,
             swapExecutor,
             token,
             fee,
+            lpPaid,
             uint40(block.timestamp)
         );
     }
@@ -276,16 +274,8 @@ contract CookCore is ICookCore, ICookCoreIssuance, ICookCoreSwapCallbacks, ICook
         PoolKey calldata key,
         IPoolManager.ModifyLiquidityParams calldata,
         bytes calldata
-    ) external returns (bytes4) {
-        CookHooks.beforeLiquidity(
-            tokenForPool,
-            _markets,
-            _accounting,
-            pairedAssetLiability,
-            poolManager,
-            key,
-            uint40(block.timestamp)
-        );
+    ) external view returns (bytes4) {
+        CookHooks.beforeLiquidity(tokenForPool, poolManager, key);
         return this.beforeAddLiquidity.selector;
     }
 
@@ -294,16 +284,8 @@ contract CookCore is ICookCore, ICookCoreIssuance, ICookCoreSwapCallbacks, ICook
         PoolKey calldata key,
         IPoolManager.ModifyLiquidityParams calldata,
         bytes calldata
-    ) external returns (bytes4) {
-        CookHooks.beforeLiquidity(
-            tokenForPool,
-            _markets,
-            _accounting,
-            pairedAssetLiability,
-            poolManager,
-            key,
-            uint40(block.timestamp)
-        );
+    ) external view returns (bytes4) {
+        CookHooks.beforeLiquidity(tokenForPool, poolManager, key);
         return this.beforeRemoveLiquidity.selector;
     }
 
@@ -316,7 +298,7 @@ contract CookCore is ICookCore, ICookCoreIssuance, ICookCoreSwapCallbacks, ICook
         bytes calldata
     ) external returns (bytes4, BalanceDelta) {
         CookHooks.afterLiquidity(
-            tokenForPool, _accounting, _observations, poolManager, key, uint40(block.timestamp)
+            tokenForPool, _observations, poolManager, key, uint40(block.timestamp)
         );
         return (this.afterAddLiquidity.selector, BalanceDeltaLibrary.ZERO_DELTA);
     }
@@ -330,7 +312,7 @@ contract CookCore is ICookCore, ICookCoreIssuance, ICookCoreSwapCallbacks, ICook
         bytes calldata
     ) external returns (bytes4, BalanceDelta) {
         CookHooks.afterLiquidity(
-            tokenForPool, _accounting, _observations, poolManager, key, uint40(block.timestamp)
+            tokenForPool, _observations, poolManager, key, uint40(block.timestamp)
         );
         return (this.afterRemoveLiquidity.selector, BalanceDeltaLibrary.ZERO_DELTA);
     }
@@ -384,6 +366,34 @@ contract CookCore is ICookCore, ICookCoreIssuance, ICookCoreSwapCallbacks, ICook
         );
     }
 
+    function creatorClaimable(address token)
+        external
+        view
+        override
+        returns (uint256 pairedAmount, uint256 memeAmount)
+    {
+        _requireMarket(token);
+        CookTypes.CreatorRewards storage rewards = _creatorRewards[token];
+        return (rewards.paired, rewards.meme);
+    }
+
+    function claimCreatorIncome(address token)
+        external
+        override
+        nonReentrant
+        returns (uint256 pairedAmount, uint256 memeAmount)
+    {
+        CookTypes.MarketState storage state = _requireMarket(token);
+        if (msg.sender != state.creator) revert UnauthorizedCallback();
+        return CookPayouts.claimCreator(
+            _creatorRewards[token],
+            pairedAssetLiability[state.pairedAsset],
+            token,
+            state.pairedAsset,
+            state.creator
+        );
+    }
+
     function onTokenBalanceChange(uint256 eligibleSupplyBefore, uint256 eligibleSupplyAfter)
         external
         override
@@ -413,6 +423,7 @@ contract CookCore is ICookCore, ICookCoreIssuance, ICookCoreSwapCallbacks, ICook
         CookTypes.MarketState storage state = _requireMarket(token);
         result = MarketView({
             pairedAsset: state.pairedAsset,
+            creator: state.creator,
             devRecipient: state.devRecipient,
             poolId: state.poolId,
             tradeFeeBps: state.tradeFeeBps,
@@ -514,7 +525,7 @@ contract CookCore is ICookCore, ICookCoreIssuance, ICookCoreSwapCallbacks, ICook
         nonReentrant
         returns (SwapPreview memory preview)
     {
-        preview = _previewSwap(params);
+        (preview,) = _previewSwap(params);
     }
 
     function exactInput(ExactInputParams calldata params)
@@ -543,7 +554,7 @@ contract CookCore is ICookCore, ICookCoreIssuance, ICookCoreSwapCallbacks, ICook
         private
         returns (SwapPreview memory result)
     {
-        SwapPreview memory expected = _previewSwap(params);
+        (SwapPreview memory expected, CookTypes.SwapSegment[] memory route) = _previewSwap(params);
         if (expected.amountOut < params.minimumAmountOut) {
             revert InsufficientOutput(params.minimumAmountOut, expected.amountOut);
         }
@@ -555,8 +566,11 @@ contract CookCore is ICookCore, ICookCoreIssuance, ICookCoreSwapCallbacks, ICook
                 _poolKey(params.token, market_.pairedAsset),
                 payer,
                 market_.memeIsToken0,
+                market_.tradeFeeBps,
                 params,
-                expected
+                expected,
+                route,
+                _accounting[params.token].cumulativeTradeFees
             );
         _exitExecution();
 
@@ -574,11 +588,11 @@ contract CookCore is ICookCore, ICookCoreIssuance, ICookCoreSwapCallbacks, ICook
 
     function _previewSwap(ExactInputParams calldata params)
         private
-        returns (SwapPreview memory preview)
+        returns (SwapPreview memory preview, CookTypes.SwapSegment[] memory route)
     {
         CookTypes.MarketState storage market_ = _validateSwapInput(params);
         _enterExecution(params.token, CookTypes.ExecutionState.SwapPreview);
-        preview = ICookSwapExecutor(swapExecutor)
+        (preview, route) = ICookSwapExecutor(swapExecutor)
             .preview(
                 _poolKey(params.token, market_.pairedAsset),
                 market_.tradeFeeBps,
@@ -626,12 +640,12 @@ contract CookCore is ICookCore, ICookCoreIssuance, ICookCoreSwapCallbacks, ICook
         external
         override
         nonReentrant
-        returns (uint256 pairedRevenue, uint256 memeBurned)
+        returns (uint256 pairedRevenue, uint256 memeRevenue)
     {
         CookTypes.MarketState storage state = _requireMarket(token);
         if (!state.launchInitialized) revert LaunchPositionMismatch();
         _enterExecution(token, CookTypes.ExecutionState.LaunchSettlement);
-        (pairedRevenue, memeBurned) =
+        (pairedRevenue, memeRevenue) =
             abi.decode(IPoolManager(poolManager).unlock(abi.encode(token)), (uint256, uint256));
         _exitExecution();
     }

@@ -39,9 +39,10 @@ library CookObservation {
         address poolManager,
         PoolId poolId,
         uint40 timestamp
-    ) public {
+    ) public returns (uint128 activeLiquidity) {
         (, int24 tick,,) = IPoolManager(poolManager).getSlot0(poolId);
-        write(self, timestamp, tick, IPoolManager(poolManager).getLiquidity(poolId));
+        activeLiquidity = IPoolManager(poolManager).getLiquidity(poolId);
+        write(self, timestamp, tick, activeLiquidity);
     }
 
     function initialize(

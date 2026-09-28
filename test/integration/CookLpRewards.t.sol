@@ -3,10 +3,12 @@ pragma solidity 0.8.26;
 
 import { IERC20 } from "forge-std/interfaces/IERC20.sol";
 import { IERC721 } from "forge-std/interfaces/IERC721.sol";
+import { Vm } from "forge-std/Vm.sol";
 import { IAllowanceTransfer } from "permit2/src/interfaces/IAllowanceTransfer.sol";
 import { IPoolManager as CorePoolManager } from "v4-core/src/interfaces/IPoolManager.sol";
 import { LiquidityAmounts } from "v4-core/test/utils/LiquidityAmounts.sol";
 import { TickMath } from "v4-core/src/libraries/TickMath.sol";
+import { FullMath } from "v4-core/src/libraries/FullMath.sol";
 import { IHooks } from "@uniswap/v4-core/src/interfaces/IHooks.sol";
 import { IPoolManager } from "@uniswap/v4-core/src/interfaces/IPoolManager.sol";
 import { StateLibrary } from "@uniswap/v4-core/src/libraries/StateLibrary.sol";
@@ -38,6 +40,28 @@ contract CookLpRewardsTest is PosmTestSetup {
     address internal constant BOB = address(0xB0B);
     uint256 internal constant ISSUANCE_FEE = 0.01 ether;
     bytes32 internal constant FACTORY_SALT = keccak256("COOK_FACTORY_I07");
+    bytes32 internal constant SWAP_TOPIC =
+        keccak256("Swap(bytes32,address,int128,int128,uint160,uint128,int24,uint24)");
+    uint256 internal constant Q128 = 1 << 128;
+
+    struct RangeFeeContext {
+        int24 firstLower;
+        int24 firstUpper;
+        int24 secondLower;
+        int24 secondUpper;
+        int24 startingTick;
+        uint128 firstLiquidity;
+        uint128 secondLiquidity;
+        uint128 startingActiveLiquidity;
+        uint256 lpAllocation;
+        bool memeIsToken0;
+    }
+
+    struct RecordedSegment {
+        uint256 pairedNotional;
+        uint128 activeLiquidity;
+        int24 startingTick;
+    }
 
     MockAssetRegistry internal registry;
     MockSPCX internal paired;
@@ -69,8 +93,6 @@ contract CookLpRewardsTest is PosmTestSetup {
     }
 
     function test_newPositionsCannotTakeOldRewardsAndNftTransferCarriesNativeFees() external {
-        uint256 oldBudget = core.accounting(address(token)).lpCollecting;
-        assertGt(oldBudget, 0);
         vm.warp(START + 5_400);
 
         PoolKey memory key_ = cookKey;
@@ -103,6 +125,10 @@ contract CookLpRewardsTest is PosmTestSetup {
         vm.prank(BOB);
         collect(selectedId, selected, bytes(""));
         assertEq(paired.balanceOf(BOB), bobBeforeImmediate);
+        (uint256 creatorOldReward,) = core.settleLaunchPosition(address(token));
+        assertGt(creatorOldReward, 0);
+        (uint256 creatorClaimable,) = core.creatorClaimable(address(token));
+        assertEq(creatorClaimable, creatorOldReward);
 
         vm.warp(START + 7_200);
         _buy(BOB, 1 ether);
@@ -136,6 +162,7 @@ contract CookLpRewardsTest is PosmTestSetup {
         mint(selected, liquidity, ALICE, bytes(""));
 
         vm.warp(START + 5_400);
+        _buy(BOB, 1 ether);
         uint256 pairedBeforeExit = paired.balanceOf(ALICE);
         vm.prank(ALICE);
         decreaseLiquidity(tokenId, selected, liquidity, bytes(""));
@@ -148,6 +175,276 @@ contract CookLpRewardsTest is PosmTestSetup {
         _buy(BOB, 1 ether);
         uint256 pairedBeforeEmptyClaim = paired.balanceOf(ALICE);
         assertEq(paired.balanceOf(ALICE), pairedBeforeEmptyClaim);
+    }
+
+    function test_crossedPriceRangesReceiveOnlyTheirActiveSegmentRewards() external {
+        (, int24 tick,,) =
+            IPoolManager(address(manager)).getSlot0(PoolId.wrap(core.market(address(token)).poolId));
+        int24 center = tick - (tick % 60);
+        if (tick < 0 && tick % 60 != 0) center -= 60;
+        bool memeIsToken0 = core.market(address(token)).memeIsToken0;
+        PoolKey memory key_ = cookKey;
+        PositionConfig memory first =
+            PositionConfig({ poolKey: key_, tickLower: center - 60, tickUpper: center + 60 });
+        PositionConfig memory second = memeIsToken0
+            ? PositionConfig({ poolKey: key_, tickLower: center + 60, tickUpper: center + 180 })
+            : PositionConfig({ poolKey: key_, tickLower: center - 180, tickUpper: center - 60 });
+        uint256 firstId = lpm.nextTokenId();
+        uint128 firstLiquidity = _liquidityFor(ALICE, first);
+        vm.prank(ALICE);
+        mint(first, firstLiquidity, ALICE, bytes(""));
+        uint256 secondId = lpm.nextTokenId();
+        uint128 secondLiquidity = _liquidityFor(BOB, second);
+        vm.prank(BOB);
+        mint(second, secondLiquidity, BOB, bytes(""));
+
+        RangeFeeContext memory feeContext = RangeFeeContext({
+            firstLower: first.tickLower,
+            firstUpper: first.tickUpper,
+            secondLower: second.tickLower,
+            secondUpper: second.tickUpper,
+            startingTick: 0,
+            firstLiquidity: firstLiquidity,
+            secondLiquidity: secondLiquidity,
+            startingActiveLiquidity: 0,
+            lpAllocation: 0,
+            memeIsToken0: memeIsToken0
+        });
+        PoolId poolId = PoolId.wrap(core.market(address(token)).poolId);
+        (, feeContext.startingTick,,) = IPoolManager(address(manager)).getSlot0(poolId);
+        feeContext.startingActiveLiquidity = manager.getLiquidity(poolId);
+
+        paired.mint(ALICE, 100_000 ether);
+        uint160 limit = TickMath.getSqrtPriceAtTick(memeIsToken0 ? center + 120 : center - 120);
+        ICookCore.ExactInputParams memory params = ICookCore.ExactInputParams({
+            token: address(token),
+            grossAmountIn: 100_000 ether,
+            minimumAmountOut: 0,
+            sqrtPriceLimitX96: limit,
+            deadline: uint40(block.timestamp + 1 hours),
+            recipient: ALICE,
+            buyMeme: true
+        });
+        uint256 feesBefore = core.accounting(address(token)).cumulativeTradeFees;
+        vm.recordLogs();
+        vm.prank(ALICE);
+        ICookCore.SwapPreview memory executed = core.exactInput(params);
+        Vm.Log[] memory swapLogs = vm.getRecordedLogs();
+        assertGt(executed.cookFee, 0);
+        assertEq(executed.sqrtPriceAfterX96, limit);
+
+        uint256 aliceBefore = paired.balanceOf(ALICE);
+        vm.prank(ALICE);
+        collect(firstId, first, bytes(""));
+        uint256 firstReward = paired.balanceOf(ALICE) - aliceBefore;
+        uint256 bobBefore = paired.balanceOf(BOB);
+        vm.prank(BOB);
+        collect(secondId, second, bytes(""));
+        uint256 secondReward = paired.balanceOf(BOB) - bobBefore;
+        assertGt(firstReward, 0);
+        assertGt(secondReward, 0);
+        uint256 lpAllocation = (feesBefore + executed.cookFee) * 30 / 100 - feesBefore * 30 / 100;
+        feeContext.lpAllocation = lpAllocation;
+        (uint256 expectedFirst, uint256 expectedSecond, uint256 pairedTraded) =
+            _expectedRangeRewards(swapLogs, feeContext);
+        assertEq(pairedTraded, uint256(executed.actualAmountIn) - executed.cookFee);
+        assertApproxEqAbs(firstReward, expectedFirst, 2);
+        assertApproxEqAbs(secondReward, expectedSecond, 2);
+        assertLe(firstReward + secondReward, lpAllocation);
+    }
+
+    function test_newLpDilutesCreatorsFutureFeesByActiveLiquidity() external {
+        core.settleLaunchPosition(address(token));
+        PositionConfig memory active = _activeRange(1_200);
+        uint256 tokenId = lpm.nextTokenId();
+        uint128 externalLiquidity = _liquidityFor(ALICE, active);
+        vm.prank(ALICE);
+        mint(active, externalLiquidity, ALICE, bytes(""));
+
+        PoolId poolId = PoolId.wrap(core.market(address(token)).poolId);
+        uint128 totalActiveLiquidity = manager.getLiquidity(poolId);
+        assertGt(totalActiveLiquidity, externalLiquidity);
+        uint256 cumulativeBefore = core.accounting(address(token)).cumulativeTradeFees;
+        ICookCore.SwapPreview memory trade = _buy(BOB, 1 ether);
+        uint256 lpPaid = (cumulativeBefore + trade.cookFee) * 30 / 100 - cumulativeBefore * 30 / 100;
+        uint256 expectedExternal = lpPaid * externalLiquidity / totalActiveLiquidity;
+
+        uint256 aliceBefore = paired.balanceOf(ALICE);
+        vm.prank(ALICE);
+        collect(tokenId, active, bytes(""));
+        uint256 externalReward = paired.balanceOf(ALICE) - aliceBefore;
+        assertApproxEqAbs(externalReward, expectedExternal, 2);
+
+        (uint256 creatorReward,) = core.settleLaunchPosition(address(token));
+        assertGt(creatorReward, 0);
+        assertLe(externalReward + creatorReward, lpPaid);
+        assertApproxEqAbs(externalReward + creatorReward, lpPaid, 2);
+    }
+
+    function test_sellCrossesRangesAndPaysPairedRewardsToBothActiveCohorts() external {
+        assertFalse(core.market(address(token)).memeIsToken0);
+        (, int24 tick,,) =
+            IPoolManager(address(manager)).getSlot0(PoolId.wrap(core.market(address(token)).poolId));
+        int24 center = tick - (tick % 60);
+        if (tick < 0 && tick % 60 != 0) center -= 60;
+        PoolKey memory key_ = cookKey;
+        PositionConfig memory first =
+            PositionConfig({ poolKey: key_, tickLower: center - 60, tickUpper: center + 60 });
+        PositionConfig memory second =
+            PositionConfig({ poolKey: key_, tickLower: center + 60, tickUpper: center + 180 });
+        uint256 firstId = lpm.nextTokenId();
+        uint128 firstLiquidity = _liquidityFor(ALICE, first);
+        vm.prank(ALICE);
+        mint(first, firstLiquidity, ALICE, bytes(""));
+        uint256 secondId = lpm.nextTokenId();
+        uint128 secondLiquidity = _liquidityFor(BOB, second);
+        vm.prank(BOB);
+        mint(second, secondLiquidity, BOB, bytes(""));
+
+        RangeFeeContext memory feeContext = RangeFeeContext({
+            firstLower: first.tickLower,
+            firstUpper: first.tickUpper,
+            secondLower: second.tickLower,
+            secondUpper: second.tickUpper,
+            startingTick: 0,
+            firstLiquidity: firstLiquidity,
+            secondLiquidity: secondLiquidity,
+            startingActiveLiquidity: 0,
+            lpAllocation: 0,
+            memeIsToken0: false
+        });
+        PoolId poolId = PoolId.wrap(core.market(address(token)).poolId);
+        (, feeContext.startingTick,,) = IPoolManager(address(manager)).getSlot0(poolId);
+        feeContext.startingActiveLiquidity = manager.getLiquidity(poolId);
+
+        ICookCore.ExactInputParams memory params = ICookCore.ExactInputParams({
+            token: address(token),
+            grossAmountIn: uint128(token.balanceOf(ALICE)),
+            minimumAmountOut: 0,
+            sqrtPriceLimitX96: TickMath.getSqrtPriceAtTick(center + 120),
+            deadline: uint40(block.timestamp + 1 hours),
+            recipient: ALICE,
+            buyMeme: false
+        });
+        uint256 feesBefore = core.accounting(address(token)).cumulativeTradeFees;
+        vm.recordLogs();
+        vm.prank(ALICE);
+        ICookCore.SwapPreview memory trade = core.exactInput(params);
+        Vm.Log[] memory swapLogs = vm.getRecordedLogs();
+        assertGt(trade.cookFee, 0);
+        assertGe(TickMath.getTickAtSqrtPrice(trade.sqrtPriceAfterX96), center + 60);
+
+        uint256 aliceBefore = paired.balanceOf(ALICE);
+        vm.prank(ALICE);
+        collect(firstId, first, bytes(""));
+        uint256 firstReward = paired.balanceOf(ALICE) - aliceBefore;
+        uint256 bobBefore = paired.balanceOf(BOB);
+        vm.prank(BOB);
+        collect(secondId, second, bytes(""));
+        uint256 secondReward = paired.balanceOf(BOB) - bobBefore;
+        assertGt(firstReward, 0);
+        assertGt(secondReward, 0);
+        feeContext.lpAllocation = (feesBefore + trade.cookFee) * 30 / 100 - feesBefore * 30 / 100;
+        (uint256 expectedFirst, uint256 expectedSecond, uint256 pairedTraded) =
+            _expectedRangeRewards(swapLogs, feeContext);
+        assertEq(pairedTraded, uint256(trade.amountOut) + trade.cookFee);
+        assertApproxEqAbs(firstReward, expectedFirst, 2);
+        assertApproxEqAbs(secondReward, expectedSecond, 2);
+    }
+
+    function _expectedRangeRewards(Vm.Log[] memory logs, RangeFeeContext memory context)
+        private
+        view
+        returns (uint256 firstExpected, uint256 secondExpected, uint256 totalPaired)
+    {
+        RecordedSegment[] memory segments;
+        (segments, totalPaired) = _recordSwapSegments(
+            logs, context.startingActiveLiquidity, context.startingTick, context.memeIsToken0
+        );
+
+        uint256 cumulativePaired;
+        uint256 donated;
+        uint256 firstGrowth;
+        uint256 secondGrowth;
+        for (uint256 index; index < segments.length; ++index) {
+            RecordedSegment memory segment = segments[index];
+            cumulativePaired += segment.pairedNotional;
+            uint256 target = FullMath.mulDiv(context.lpAllocation, cumulativePaired, totalPaired);
+            uint256 segmentDonation = target - donated;
+            donated = target;
+            if (segmentDonation == 0) continue;
+            assertGt(segment.activeLiquidity, 0);
+            uint256 growth = FullMath.mulDiv(segmentDonation, Q128, segment.activeLiquidity);
+            if (
+                segment.startingTick >= context.firstLower
+                    && segment.startingTick < context.firstUpper
+            ) firstGrowth += growth;
+            if (
+                segment.startingTick >= context.secondLower
+                    && segment.startingTick < context.secondUpper
+            ) secondGrowth += growth;
+        }
+        assertEq(donated, context.lpAllocation);
+        firstExpected = FullMath.mulDiv(firstGrowth, context.firstLiquidity, Q128);
+        secondExpected = FullMath.mulDiv(secondGrowth, context.secondLiquidity, Q128);
+    }
+
+    function _recordSwapSegments(
+        Vm.Log[] memory logs,
+        uint128 startingLiquidity,
+        int24 startingTick,
+        bool memeIsToken0
+    ) private view returns (RecordedSegment[] memory segments, uint256 totalPaired) {
+        segments = new RecordedSegment[](16);
+        uint128 currentLiquidity = startingLiquidity;
+        int24 currentTick = startingTick;
+        uint256 count;
+        uint256 swapLogs;
+        for (uint256 index; index < logs.length; ++index) {
+            if (_isPoolSwap(logs[index])) ++swapLogs;
+        }
+        // Forge records reverted preflight logs as well. Core quotes and then
+        // executes the same route, so the latter half is the committed swap.
+        assertEq(swapLogs % 2, 0);
+        uint256 previewsToSkip = swapLogs / 2;
+        for (uint256 index; index < logs.length; ++index) {
+            if (!_isPoolSwap(logs[index])) continue;
+            if (previewsToSkip != 0) {
+                --previewsToSkip;
+                continue;
+            }
+            (uint256 notional, uint128 afterLiquidity, int24 afterTick) =
+                _swapLogValues(logs[index].data, memeIsToken0);
+            segments[count] = RecordedSegment(notional, currentLiquidity, currentTick);
+            totalPaired += notional;
+            currentLiquidity = afterLiquidity;
+            currentTick = afterTick;
+            ++count;
+        }
+        assertGt(count, 1);
+        assertLe(count, 16);
+        assertGt(totalPaired, 0);
+        assembly ("memory-safe") {
+            mstore(segments, count)
+        }
+    }
+
+    function _isPoolSwap(Vm.Log memory entry) private view returns (bool) {
+        return entry.emitter == address(manager) && entry.topics.length != 0
+            && entry.topics[0] == SWAP_TOPIC;
+    }
+
+    function _swapLogValues(bytes memory data, bool memeIsToken0)
+        private
+        pure
+        returns (uint256 notional, uint128 afterLiquidity, int24 afterTick)
+    {
+        int128 amount0;
+        int128 amount1;
+        (amount0, amount1,, afterLiquidity, afterTick,) =
+            abi.decode(data, (int128, int128, uint160, uint128, int24, uint24));
+        int256 pairedDelta = memeIsToken0 ? int256(amount1) : int256(amount0);
+        notional = uint256(pairedDelta < 0 ? -pairedDelta : pairedDelta);
     }
 
     function _activeRange(int24 width) internal view returns (PositionConfig memory config) {

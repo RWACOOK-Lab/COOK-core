@@ -58,8 +58,7 @@ library CookBuyback {
         }
         uint128 target = uint128(target256);
 
-        uint256 cumulativeIncome =
-            accounting.cumulativeTradeFees + accounting.cumulativeLaunchRevenue;
+        uint256 cumulativeIncome = accounting.cumulativeTradeFees;
         if (market.consecutiveBuybacks >= MAX_BUYBACKS_WITHOUT_INCOME_REFRESH) {
             uint256 newIncome = cumulativeIncome - market.buybackIncomeCheckpoint;
             uint256 required = market.buybackIncomeRefreshMinimum;
@@ -74,10 +73,10 @@ library CookBuyback {
             twapSqrtPriceX96, startSqrtPriceX96, market.memeIsToken0
         );
 
-        if (
-            execution.state != CookTypes.ExecutionState.Idle || execution.activeToken != address(0)
-                || execution.pendingTradeFee != 0
-        ) revert ICookCore.ReentrantCall();
+        if (execution.state != CookTypes.ExecutionState.Idle || execution.activeToken != address(0))
+        {
+            revert ICookCore.ReentrantCall();
+        }
         execution.state = CookTypes.ExecutionState.Buyback;
         execution.activeToken = token;
 

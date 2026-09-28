@@ -23,12 +23,8 @@ library CookPayouts {
         address indexed token, address indexed beneficiary, uint8 purpose, uint256 amount
     );
     event TradeFeeAllocated(address indexed token, uint256 fee, uint256 cumulativeTradeFees);
-    event LaunchRevenueRecycled(
-        address indexed token,
-        uint256 revenue,
-        uint256 holderAmount,
-        uint256 buybackAmount,
-        uint256 devAmount
+    event CreatorIncomeClaimed(
+        address indexed token, address indexed creator, uint256 pairedAmount, uint256 memeAmount
     );
 
     function allocateTradeFee(
@@ -40,6 +36,7 @@ library CookPayouts {
         uint8 holderWeight,
         uint8 buybackWeight,
         uint8 devWeight,
+        uint128 lpPaid,
         uint40 timestamp
     ) public {
         _requireIncomeCapacity(state, fee);
@@ -47,14 +44,14 @@ library CookPayouts {
         CookRewardMath.advanceHolder(
             state.holderStream, state.ledger, token, eligibleSupply, timestamp
         );
-        uint256 nextLiability = liability.value + fee;
+        if (lpPaid > fee) revert CookRewardMath.RewardRangeExceeded();
+        uint256 nextLiability = liability.value + fee - lpPaid;
         if (IERC20PayoutBalance(pairedAsset).balanceOf(address(this)) < nextLiability) {
             revert InsufficientAssetBacking();
         }
         state.cumulativeTradeFees = CookRewardMath.allocateTradeFee(
             state.ledger,
             state.holderStream,
-            state.lpStream,
             state.cumulativeTradeFees,
             fee,
             holderWeight,
@@ -62,51 +59,29 @@ library CookPayouts {
             devWeight,
             token,
             eligibleSupply,
-            state.holderCollapseTimestamp != timestamp
+            state.holderCollapseTimestamp != timestamp,
+            lpPaid
         );
         liability.value = nextLiability;
         emit TradeFeeAllocated(token, fee, state.cumulativeTradeFees);
     }
 
-    function allocateLaunchRevenue(
-        CookTypes.AccountingState storage state,
+    function claimCreator(
+        CookTypes.CreatorRewards storage rewards,
         CookTypes.AssetLiability storage liability,
         address token,
         address pairedAsset,
-        uint128 revenue,
-        uint8 holderWeight,
-        uint8 buybackWeight,
-        uint8 devWeight,
-        uint40 timestamp
-    ) public {
-        _requireIncomeCapacity(state, revenue);
-        uint256 eligibleSupply = ICookToken(token).eligibleSupply();
-        CookRewardMath.advanceHolder(
-            state.holderStream, state.ledger, token, eligibleSupply, timestamp
-        );
-        uint256 nextLiability = liability.value + revenue;
-        if (IERC20PayoutBalance(pairedAsset).balanceOf(address(this)) < nextLiability) {
-            revert InsufficientAssetBacking();
-        }
-        CookTypes.PurposeAmounts memory allocated;
-        (state.cumulativeLaunchRevenue, allocated) = CookRewardMath.allocateLaunchRevenue(
-            state.ledger,
-            state.holderStream,
-            state.launchSplitReserve,
-            state.cumulativeLaunchRevenue,
-            revenue,
-            holderWeight,
-            buybackWeight,
-            devWeight,
-            token,
-            eligibleSupply,
-            state.holderCollapseTimestamp != timestamp
-        );
-        state.launchSplitReserve = uint128(allocated.reserve);
-        liability.value = nextLiability;
-        emit LaunchRevenueRecycled(
-            token, revenue, allocated.holder, allocated.buyback, allocated.dev
-        );
+        address creator
+    ) public returns (uint256 pairedAmount, uint256 memeAmount) {
+        pairedAmount = rewards.paired;
+        memeAmount = rewards.meme;
+        if (pairedAmount == 0 && memeAmount == 0) revert NothingToClaim();
+        rewards.paired = 0;
+        rewards.meme = 0;
+        liability.value -= pairedAmount;
+        if (pairedAmount != 0) _safeTransfer(pairedAsset, creator, pairedAmount);
+        if (memeAmount != 0) _safeTransfer(token, creator, memeAmount);
+        emit CreatorIncomeClaimed(token, creator, pairedAmount, memeAmount);
     }
 
     function claimHolder(
@@ -163,6 +138,8 @@ library CookPayouts {
         private
         view
     {
-        if (state.cumulativeTradeFees + state.cumulativeLaunchRevenue + income > type(uint128).max) revert CookRewardMath.RewardRangeExceeded();
+        if (state.cumulativeTradeFees + income > type(uint128).max) {
+            revert CookRewardMath.RewardRangeExceeded();
+        }
     }
 }

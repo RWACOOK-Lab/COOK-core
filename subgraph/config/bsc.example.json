@@ -1,0 +1,11 @@
+{
+  "network": "bsc",
+  "factory": "0x0000000000000000000000000000000000000000",
+  "core": "0x0000000000000000000000000000000000000000",
+  "assetRegistry": "0x0000000000000000000000000000000000000000",
+  "poolManager": "0x28e2Ea090877bF75740558f6BFB36A5ffeE9e9dF",
+  "factoryStartBlock": 0,
+  "coreStartBlock": 0,
+  "registryStartBlock": 0,
+  "poolManagerStartBlock": 0
+}

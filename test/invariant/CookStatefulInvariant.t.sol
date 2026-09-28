@@ -241,10 +241,10 @@ contract CookStatefulHandler is LiquidityOperations {
         uint256 index = marketSeed % 2;
         bytes32 otherBefore = _accountingHash(1 - index);
         try core.settleLaunchPosition(address(_tokens[index])) returns (
-            uint256 pairedRevenue, uint256 memeBurned
+            uint256 pairedRevenue, uint256 memeRevenue
         ) {
             trackedLaunchRevenue[index] += pairedRevenue;
-            trackedBurns[index] += memeBurned;
+            assert(_tokens[index].balanceOf(address(core)) >= memeRevenue);
             successfulLaunchSettlements++;
             _assertOtherAccountingUnchanged(index, otherBefore);
         } catch { }
@@ -481,6 +481,10 @@ contract CookStatefulInvariantTest is PosmTestSetup {
         assertEq(paired.balanceOf(core.swapExecutor()), 0);
         assertEq(tokens[0].balanceOf(core.swapExecutor()), 0);
         assertEq(tokens[1].balanceOf(core.swapExecutor()), 0);
+        for (uint256 index; index < 2; ++index) {
+            (, uint256 memeClaimable) = core.creatorClaimable(address(tokens[index]));
+            assertGe(tokens[index].balanceOf(address(core)), memeClaimable);
+        }
     }
 
     function invariant_cumulativeIncomeMatchesObservedPublicExecutions() external view {
@@ -488,10 +492,7 @@ contract CookStatefulInvariantTest is PosmTestSetup {
             ICookCore.AccountingView memory actual = core.accounting(address(tokens[index]));
             assertEq(actual.cumulativeTradeFees, handler.trackedTradeFees(index));
             assertEq(actual.cumulativeLaunchRevenue, handler.trackedLaunchRevenue(index));
-            assertLe(
-                handler.trackedHolderClaims(index),
-                actual.cumulativeTradeFees + actual.cumulativeLaunchRevenue
-            );
+            assertLe(handler.trackedHolderClaims(index), actual.cumulativeTradeFees);
         }
     }
 
@@ -514,6 +515,7 @@ contract CookStatefulInvariantTest is PosmTestSetup {
         for (uint256 index; index < 2; ++index) {
             ICookCore.MarketView memory market_ = core.market(address(tokens[index]));
             assertEq(market_.pairedAsset, address(paired));
+            assertEq(market_.creator, CREATOR);
             assertEq(market_.devRecipient, DEV);
             assertEq(market_.poolId, poolIds[index]);
             assertEq(market_.tradeFeeBps, 200);

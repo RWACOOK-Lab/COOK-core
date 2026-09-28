@@ -31,21 +31,6 @@
             "internalType": "uint128"
           },
           {
-            "name": "lpCollecting",
-            "type": "uint128",
-            "internalType": "uint128"
-          },
-          {
-            "name": "lpReleasing",
-            "type": "uint128",
-            "internalType": "uint128"
-          },
-          {
-            "name": "lpRescheduleReserve",
-            "type": "uint128",
-            "internalType": "uint128"
-          },
-          {
             "name": "buybackBudget",
             "type": "uint128",
             "internalType": "uint128"
@@ -62,11 +47,6 @@
           },
           {
             "name": "tradeSplitReserve",
-            "type": "uint128",
-            "internalType": "uint128"
-          },
-          {
-            "name": "launchSplitReserve",
             "type": "uint128",
             "internalType": "uint128"
           },
@@ -194,6 +174,30 @@
   },
   {
     "type": "function",
+    "name": "claimCreatorIncome",
+    "inputs": [
+      {
+        "name": "token",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "pairedAmount",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "memeAmount",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "claimDevIncome",
     "inputs": [
       {
@@ -274,6 +278,30 @@
         "name": "sqrtPriceX96",
         "type": "uint160",
         "internalType": "uint160"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "creatorClaimable",
+    "inputs": [
+      {
+        "name": "token",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "pairedAmount",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "memeAmount",
+        "type": "uint256",
+        "internalType": "uint256"
       }
     ],
     "stateMutability": "view"
@@ -455,6 +483,11 @@
         "components": [
           {
             "name": "pairedAsset",
+            "type": "address",
+            "internalType": "address"
+          },
+          {
+            "name": "creator",
             "type": "address",
             "internalType": "address"
           },
@@ -746,6 +779,11 @@
             "internalType": "address"
           },
           {
+            "name": "creator",
+            "type": "address",
+            "internalType": "address"
+          },
+          {
             "name": "devRecipient",
             "type": "address",
             "internalType": "address"
@@ -813,7 +851,7 @@
         "internalType": "uint256"
       },
       {
-        "name": "memeBurned",
+        "name": "memeRevenue",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -872,6 +910,62 @@
   },
   {
     "type": "event",
+    "name": "CreatorIncomeClaimed",
+    "inputs": [
+      {
+        "name": "token",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "creator",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "pairedAmount",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "memeAmount",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "CreatorRewardsAccrued",
+    "inputs": [
+      {
+        "name": "token",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "pairedAmount",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "memeAmount",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
     "name": "HolderBudgetRedirected",
     "inputs": [
       {
@@ -907,62 +1001,6 @@
       },
       {
         "name": "amount",
-        "type": "uint256",
-        "indexed": false,
-        "internalType": "uint256"
-      }
-    ],
-    "anonymous": false
-  },
-  {
-    "type": "event",
-    "name": "LaunchMemeRevenueBurned",
-    "inputs": [
-      {
-        "name": "token",
-        "type": "address",
-        "indexed": true,
-        "internalType": "address"
-      },
-      {
-        "name": "amount",
-        "type": "uint256",
-        "indexed": false,
-        "internalType": "uint256"
-      }
-    ],
-    "anonymous": false
-  },
-  {
-    "type": "event",
-    "name": "LaunchRevenueRecycled",
-    "inputs": [
-      {
-        "name": "token",
-        "type": "address",
-        "indexed": true,
-        "internalType": "address"
-      },
-      {
-        "name": "revenue",
-        "type": "uint256",
-        "indexed": false,
-        "internalType": "uint256"
-      },
-      {
-        "name": "holderAmount",
-        "type": "uint256",
-        "indexed": false,
-        "internalType": "uint256"
-      },
-      {
-        "name": "buybackAmount",
-        "type": "uint256",
-        "indexed": false,
-        "internalType": "uint256"
-      },
-      {
-        "name": "devAmount",
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"

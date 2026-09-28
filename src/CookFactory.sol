@@ -106,6 +106,7 @@ contract CookFactory is ICookFactory {
                 ICookCore.RegisterMarketParams({
                     token: token,
                     pairedAsset: params.pairedAsset,
+                    creator: msg.sender,
                     devRecipient: params.devRecipient,
                     poolId: poolId,
                     tradeFeeBps: params.tradeFeeBps,

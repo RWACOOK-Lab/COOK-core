@@ -1,0 +1,437 @@
+"Singleton protocol-level state. The entity ID is always `COOK`."
+type Protocol @entity(immutable: false) {
+  id: ID!
+  factory: Bytes!
+  core: Bytes!
+  assetRegistry: Bytes!
+  poolManager: Bytes!
+  swapExecutor: Bytes!
+  platformBeneficiary: Bytes!
+  registryAdmin: Bytes
+  nativeIssuanceFee: BigInt!
+  nativePlatformFeesAccrued: BigInt!
+  marketCount: BigInt!
+  registeredAssetCount: BigInt!
+  swapCount: BigInt!
+  buyCount: BigInt!
+  sellCount: BigInt!
+  holderCount: BigInt!
+  cumulativeNativeFeesClaimed: BigInt!
+  lastUpdatedBlock: BigInt!
+  lastUpdatedTimestamp: BigInt!
+}
+
+"A paired Stove asset known to COOK's AssetRegistry or used by a market."
+type Asset @entity(immutable: false) {
+  id: Bytes!
+  name: String!
+  symbol: String!
+  decimals: Int!
+  decimalsResolved: Boolean!
+  metadataResolved: Boolean!
+  registered: Boolean!
+  registrationCount: BigInt!
+  unregistrationCount: BigInt!
+  registeredAtBlock: BigInt
+  registeredAtTimestamp: BigInt
+  unregisteredAtBlock: BigInt
+  unregisteredAtTimestamp: BigInt
+  marketCount: BigInt!
+  swapCount: BigInt!
+  cumulativeVolume: BigInt!
+  cumulativeTradeFees: BigInt!
+  cumulativeLaunchRevenue: BigInt!
+  cumulativeLpRewardsDonated: BigInt!
+  cumulativeHolderDividendsClaimed: BigInt!
+  cumulativeDevIncomeClaimed: BigInt!
+  cumulativePlatformIncomeClaimed: BigInt!
+  currentLiability: BigInt!
+  lastUpdatedBlock: BigInt!
+  lastUpdatedTimestamp: BigInt!
+  markets: [Market!]! @derivedFrom(field: "pairedAsset")
+  statusChanges: [AssetStatusChange!]! @derivedFrom(field: "asset")
+}
+
+type Market @entity(immutable: false) {
+  id: Bytes!
+  poolId: Bytes!
+  pool: Pool!
+  pairedAsset: Asset!
+  pairedDecimals: Int!
+  creator: Bytes!
+  devRecipient: Bytes!
+  name: String!
+  symbol: String!
+  decimals: Int!
+  initialSupply: BigInt!
+  totalSupply: BigInt!
+  eligibleSupply: BigInt!
+  burnedTail: BigInt!
+  pooledMeme: BigInt!
+  cumulativeBurned: BigInt!
+  cumulativeCreatorMemeRevenue: BigInt!
+  initialSqrtPriceX96: BigInt!
+  initialTick: Int!
+  currentTick: Int!
+  currentSqrtPriceX96: BigInt!
+  activeLiquidity: BigInt!
+  currentPricePairedPerMeme: BigDecimal!
+  initialPricePairedPerMeme: BigDecimal!
+  currentFdvPaired: BigDecimal!
+  actualInitialFdvPaired: BigDecimal!
+  initialPoolValuationPaired: BigDecimal!
+  launchLiquidity: BigInt!
+  launchTickLower: Int!
+  launchTickUpper: Int!
+  launchPositionSalt: Bytes!
+  launchInitialized: Boolean!
+  tradeFeeBps: Int!
+  holderWeight: Int!
+  buybackWeight: Int!
+  devWeight: Int!
+  memeIsToken0: Boolean!
+  createdAtBlock: BigInt!
+  createdAtTimestamp: BigInt!
+  createdTx: Bytes!
+  createdLogIndex: BigInt!
+  swapCount: BigInt!
+  poolSwapCount: BigInt!
+  liquidityChangeCount: BigInt!
+  buyCount: BigInt!
+  sellCount: BigInt!
+  holderCount: BigInt!
+  cumulativeMemeVolume: BigInt!
+  cumulativePairedVolume: BigInt!
+  cumulativeTradeFees: BigInt!
+  cumulativeLaunchRevenue: BigInt!
+  cumulativeCreatorPairedClaimed: BigInt!
+  cumulativeCreatorMemeClaimed: BigInt!
+  creatorPairedClaimable: BigInt!
+  creatorMemeClaimable: BigInt!
+  cumulativeBuybackSpent: BigInt!
+  cumulativeBuybackBurned: BigInt!
+  cumulativeLpRewardsDonated: BigInt!
+  cumulativeHolderBudgetRedirected: BigInt!
+  cumulativeHolderDividendsClaimed: BigInt!
+  cumulativeDevIncomeClaimed: BigInt!
+  cumulativePlatformIncomeClaimed: BigInt!
+  holderCollecting: BigInt!
+  holderReleasing: BigInt!
+  holderRescheduleReserve: BigInt!
+  buybackBudget: BigInt!
+  devClaimable: BigInt!
+  platformClaimable: BigInt!
+  tradeSplitReserve: BigInt!
+  lastSuccessfulBuyback: BigInt!
+  buybackIncomeCheckpoint: BigInt!
+  buybackIncomeRefreshMinimum: BigInt!
+  consecutiveBuybacks: Int!
+  observationCount: Int!
+  observationIndex: Int!
+  observationValidSince: BigInt!
+  observationLatestTimestamp: BigInt!
+  observationTickCumulative: BigInt!
+  observationTickAfter: Int!
+  observationActiveAfter: Boolean!
+  lastUpdatedBlock: BigInt!
+  lastUpdatedTimestamp: BigInt!
+  swaps: [Swap!]! @derivedFrom(field: "market")
+  holders: [Holder!]! @derivedFrom(field: "market")
+  dayData: [MarketDayData!]! @derivedFrom(field: "market")
+  hourData: [MarketHourData!]! @derivedFrom(field: "market")
+}
+
+"Temporary bridge between MarketRegistered and MarketCreated in the same transaction."
+type PendingMarket @entity(immutable: false) {
+  id: Bytes!
+  token: Bytes!
+  liquidityChangeCount: BigInt!
+}
+
+"Lookup and raw Uniswap V4 pool state keyed by PoolId."
+type Pool @entity(immutable: false) {
+  id: Bytes!
+  market: Market!
+  currency0: Bytes!
+  currency1: Bytes!
+  hook: Bytes!
+  fee: Int!
+  tickSpacing: Int!
+  sqrtPriceX96: BigInt!
+  tick: Int!
+  liquidity: BigInt!
+  swapCount: BigInt!
+  liquidityChangeCount: BigInt!
+  lastUpdatedBlock: BigInt!
+  lastUpdatedTimestamp: BigInt!
+  swaps: [PoolSwap!]! @derivedFrom(field: "pool")
+  liquidityChanges: [LiquidityChange!]! @derivedFrom(field: "pool")
+}
+
+"Current indexed CookToken balance and dividend-claim history for an address."
+type Holder @entity(immutable: false) {
+  id: Bytes!
+  market: Market!
+  account: Bytes!
+  balance: BigInt!
+  isExcluded: Boolean!
+  transferCount: BigInt!
+  cumulativeReceived: BigInt!
+  cumulativeSent: BigInt!
+  cumulativeDividendsClaimed: BigInt!
+  firstSeenBlock: BigInt!
+  firstSeenTimestamp: BigInt!
+  lastUpdatedBlock: BigInt!
+  lastUpdatedTimestamp: BigInt!
+}
+
+type Swap @entity(immutable: true) {
+  id: Bytes!
+  market: Market!
+  pairedAsset: Asset!
+  payer: Bytes!
+  recipient: Bytes!
+  buyMeme: Boolean!
+  amountIn: BigInt!
+  amountOut: BigInt!
+  memeAmount: BigInt!
+  pairedAmount: BigInt!
+  cookFee: BigInt!
+  unusedAmountIn: BigInt!
+  tickAfter: Int!
+  pricePairedPerMemeAfter: BigDecimal!
+  transactionHash: Bytes!
+  logIndex: BigInt!
+  blockNumber: BigInt!
+  timestamp: BigInt!
+}
+
+"Raw V4 swap. Includes user swaps and protocol buybacks; COOK Swap is the user net-settlement view."
+type PoolSwap @entity(immutable: true) {
+  id: Bytes!
+  pool: Pool!
+  market: Market!
+  sender: Bytes!
+  amount0: BigInt!
+  amount1: BigInt!
+  sqrtPriceX96: BigInt!
+  tick: Int!
+  liquidity: BigInt!
+  fee: Int!
+  pricePairedPerMeme: BigDecimal!
+  transactionHash: Bytes!
+  logIndex: BigInt!
+  blockNumber: BigInt!
+  timestamp: BigInt!
+}
+
+"Raw V4 liquidity mutation. `sender` is the PoolManager caller/router, not necessarily the NFT owner."
+type LiquidityChange @entity(immutable: true) {
+  id: Bytes!
+  pool: Pool!
+  market: Market!
+  sender: Bytes!
+  tickLower: Int!
+  tickUpper: Int!
+  liquidityDelta: BigInt!
+  salt: Bytes!
+  transactionHash: Bytes!
+  logIndex: BigInt!
+  blockNumber: BigInt!
+  timestamp: BigInt!
+}
+
+type MarketDayData @entity(immutable: false) {
+  id: ID!
+  market: Market!
+  date: BigInt!
+  swapCount: BigInt!
+  poolSwapCount: BigInt!
+  buyCount: BigInt!
+  sellCount: BigInt!
+  memeVolume: BigInt!
+  pairedVolume: BigInt!
+  poolMemeVolume: BigInt!
+  poolPairedVolume: BigInt!
+  tradeFees: BigInt!
+  open: BigDecimal!
+  high: BigDecimal!
+  low: BigDecimal!
+  close: BigDecimal!
+  openTick: Int!
+  maxTick: Int!
+  minTick: Int!
+  closeTick: Int!
+  firstBlock: BigInt!
+  lastBlock: BigInt!
+}
+
+type MarketHourData @entity(immutable: false) {
+  id: ID!
+  market: Market!
+  periodStartUnix: BigInt!
+  swapCount: BigInt!
+  poolSwapCount: BigInt!
+  buyCount: BigInt!
+  sellCount: BigInt!
+  memeVolume: BigInt!
+  pairedVolume: BigInt!
+  poolMemeVolume: BigInt!
+  poolPairedVolume: BigInt!
+  tradeFees: BigInt!
+  open: BigDecimal!
+  high: BigDecimal!
+  low: BigDecimal!
+  close: BigDecimal!
+  openTick: Int!
+  maxTick: Int!
+  minTick: Int!
+  closeTick: Int!
+  firstBlock: BigInt!
+  lastBlock: BigInt!
+}
+
+type AssetStatusChange @entity(immutable: true) {
+  id: Bytes!
+  asset: Asset!
+  registered: Boolean!
+  transactionHash: Bytes!
+  logIndex: BigInt!
+  blockNumber: BigInt!
+  timestamp: BigInt!
+}
+
+type RegistryAdminChange @entity(immutable: true) {
+  id: Bytes!
+  previousAdmin: Bytes!
+  newAdmin: Bytes!
+  transactionHash: Bytes!
+  logIndex: BigInt!
+  blockNumber: BigInt!
+  timestamp: BigInt!
+}
+
+type RegistryBatch @entity(immutable: true) {
+  id: Bytes!
+  operation: String!
+  requested: BigInt!
+  changed: BigInt!
+  skipped: BigInt!
+  transactionHash: Bytes!
+  logIndex: BigInt!
+  blockNumber: BigInt!
+  timestamp: BigInt!
+}
+
+type TokenTransfer @entity(immutable: true) {
+  id: Bytes!
+  market: Market!
+  from: Bytes!
+  to: Bytes!
+  amount: BigInt!
+  transactionHash: Bytes!
+  logIndex: BigInt!
+  blockNumber: BigInt!
+  timestamp: BigInt!
+}
+
+type FeeAllocation @entity(immutable: true) {
+  id: Bytes!
+  market: Market!
+  amount: BigInt!
+  cumulativeTradeFees: BigInt!
+  transactionHash: Bytes!
+  logIndex: BigInt!
+  blockNumber: BigInt!
+  timestamp: BigInt!
+}
+
+type HolderBudgetRedirection @entity(immutable: true) {
+  id: Bytes!
+  market: Market!
+  amount: BigInt!
+  transactionHash: Bytes!
+  logIndex: BigInt!
+  blockNumber: BigInt!
+  timestamp: BigInt!
+}
+
+type HolderDividendClaim @entity(immutable: true) {
+  id: Bytes!
+  market: Market!
+  holder: Bytes!
+  amount: BigInt!
+  transactionHash: Bytes!
+  logIndex: BigInt!
+  blockNumber: BigInt!
+  timestamp: BigInt!
+}
+
+type LpRewardDonation @entity(immutable: true) {
+  id: Bytes!
+  market: Market!
+  amount: BigInt!
+  transactionHash: Bytes!
+  logIndex: BigInt!
+  blockNumber: BigInt!
+  timestamp: BigInt!
+}
+
+type LaunchSettlement @entity(immutable: true) {
+  id: Bytes!
+  market: Market!
+  pairedRevenue: BigInt!
+  memeRevenue: BigInt!
+  transactionHash: Bytes!
+  logIndex: BigInt!
+  blockNumber: BigInt!
+  timestamp: BigInt!
+}
+
+type CreatorIncomeClaim @entity(immutable: true) {
+  id: Bytes!
+  market: Market!
+  creator: Bytes!
+  pairedAmount: BigInt!
+  memeAmount: BigInt!
+  transactionHash: Bytes!
+  logIndex: BigInt!
+  blockNumber: BigInt!
+  timestamp: BigInt!
+}
+
+type Buyback @entity(immutable: true) {
+  id: Bytes!
+  market: Market!
+  caller: Bytes!
+  pairedSpent: BigInt!
+  memeBurned: BigInt!
+  remainingBudget: BigInt!
+  transactionHash: Bytes!
+  logIndex: BigInt!
+  blockNumber: BigInt!
+  timestamp: BigInt!
+}
+
+type IncomeClaim @entity(immutable: true) {
+  id: Bytes!
+  market: Market!
+  beneficiary: Bytes!
+  purpose: Int!
+  purposeName: String!
+  amount: BigInt!
+  transactionHash: Bytes!
+  logIndex: BigInt!
+  blockNumber: BigInt!
+  timestamp: BigInt!
+}
+
+type NativeFeeClaim @entity(immutable: true) {
+  id: Bytes!
+  beneficiary: Bytes!
+  amount: BigInt!
+  transactionHash: Bytes!
+  logIndex: BigInt!
+  blockNumber: BigInt!
+  timestamp: BigInt!
+}

@@ -1,4 +1,4 @@
-.PHONY: toolchain deps verify-deps fmt lint build abi abi-check test deploy-test deploy-core deploy-core-fork-test stove-assets anvil-smoke t02-fork ci
+.PHONY: toolchain deps verify-deps fmt lint build abi abi-check test deploy-test deploy-core deploy-core-fork-test stove-assets anvil-smoke t02-fork d08-fork ci
 
 NPM_CACHE ?= /tmp/cook-core-npm-cache
 DEPLOY_CONFIG ?= deploy/config.yaml
@@ -55,5 +55,8 @@ anvil-smoke:
 
 t02-fork:
 	./script/run-t02-sepolia-fork.sh
+
+d08-fork:
+	./script/run-d08-sepolia-fork.sh
 
 ci: toolchain deps fmt lint build abi-check test anvil-smoke

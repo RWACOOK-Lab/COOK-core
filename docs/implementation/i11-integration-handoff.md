@@ -1,5 +1,7 @@
 # I11 联调接口交付记录
 
+> 历史接口记录：本文件描述 V1.8 交付。D08 已移除 `LaunchRevenueRecycled`、改为 `CreatorRewardsAccrued` 与 `CreatorIncomeClaimed`，并新增固定 Creator 的收益查询与领取。当前接口见 [V1 合约联调手册](../integration/v1-contract-integration.md)和 [D08 规则](../specs/d08-creator-lp-rewards.md)。
+
 日期：2026-09-20；状态：已完成，V1.8/T04 ABI 已刷新。
 
 ## 交付范围

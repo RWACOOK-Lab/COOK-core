@@ -19,20 +19,15 @@ contract CookEconomicReviewTest is CookBuybackTest {
         _reviewMarket(10_000 ether, 100, 0, 19, 41);
     }
 
-    function test_review_MinimumBuybackWeightCapsCollaboratingFeeRecoveryAtSixtyPercent()
-        external
-        pure
-    {
-        // The adversary controls both holder and Dev income, and the launch
-        // position is the only active LP. Its 30% LP income is recycled with
-        // the same configurable 60-point split. The numerator below has a
-        // denominator of 60 and includes both direct and recycled recovery.
+    function test_review_CreatorAndDevCanRecoverAtMostSeventyPercentOfFees() external pure {
+        // The adversary controls Creator, holder, and Dev income. With the
+        // launch position as sole LP, 30% goes directly to Creator, while
+        // holder + Dev is at most 40% because buyback is at least 20%.
         for (uint256 buybackWeight = 20; buybackWeight <= 60; ++buybackWeight) {
             for (uint256 holderWeight; holderWeight <= 60 - buybackWeight; ++holderWeight) {
                 uint256 devWeight = 60 - buybackWeight - holderWeight;
                 uint256 controlledWeight = holderWeight + devWeight;
-                uint256 recoveredSixtieths = controlledWeight * 60 + 30 * controlledWeight;
-                assertLe(recoveredSixtieths, 60 * 60);
+                assertLe(30 + controlledWeight, 70);
             }
         }
     }
@@ -59,13 +54,13 @@ contract CookEconomicReviewTest is CookBuybackTest {
         _reviewRoundTrips(meme, TRADER, 10_000 ether, 130);
         vm.warp(14_400);
         core.settleLaunchPosition(address(meme));
+        vm.prank(CREATOR);
+        core.claimCreatorIncome(address(meme));
         core.claimDevIncome(address(meme));
         assertEq(core.accounting(address(meme)).devClaimable, 0);
-        assertEq(core.accounting(address(meme)).lpCollecting, 0);
-        assertEq(core.accounting(address(meme)).lpReleasing, 0);
 
         _reviewFundAndApprove(meme, DEV, 100 ether);
-        uint256 before = paired.balanceOf(DEV);
+        uint256 before = paired.balanceOf(DEV) + paired.balanceOf(CREATOR);
         uint256 feesBefore = core.accounting(address(meme)).cumulativeTradeFees;
         uint256 budgetBefore = core.accounting(address(meme)).buybackBudget;
 
@@ -75,11 +70,13 @@ contract CookEconomicReviewTest is CookBuybackTest {
         _reviewSwap(meme, DEV, uint128(meme.balanceOf(DEV)), false);
         vm.warp(21_600);
         core.settleLaunchPosition(address(meme));
+        vm.prank(CREATOR);
+        core.claimCreatorIncome(address(meme));
         core.claimDevIncome(address(meme));
-        assertLt(paired.balanceOf(DEV), before);
+        assertLt(paired.balanceOf(DEV) + paired.balanceOf(CREATOR), before);
         emit log_named_int(
             "control without buyback PnL before gas (raw)",
-            int256(paired.balanceOf(DEV)) - int256(before)
+            int256(paired.balanceOf(DEV) + paired.balanceOf(CREATOR)) - int256(before)
         );
         assertTrue(vm.revertToState(checkpoint));
         vm.warp(14_400);
@@ -90,15 +87,17 @@ contract CookEconomicReviewTest is CookBuybackTest {
         (uint256 buybackSpent,) = core.executeBuyback(address(meme));
         _reviewSwap(meme, DEV, uint128(meme.balanceOf(DEV)), false);
         assertEq(meme.balanceOf(DEV), 0);
-        uint256 afterSwaps = paired.balanceOf(DEV);
+        uint256 afterSwaps = paired.balanceOf(DEV) + paired.balanceOf(CREATOR);
 
         // Realize only the fees earned by these attack swaps. The launch LP is
         // the sole LP throughout the following release period in this scenario.
         vm.warp(21_600);
         core.settleLaunchPosition(address(meme));
+        vm.prank(CREATOR);
+        core.claimCreatorIncome(address(meme));
         core.claimDevIncome(address(meme));
         uint256 measuredGas = gasBefore - gasleft();
-        uint256 afterRebates = paired.balanceOf(DEV);
+        uint256 afterRebates = paired.balanceOf(DEV) + paired.balanceOf(CREATOR);
         uint256 attackFees = core.accounting(address(meme)).cumulativeTradeFees - feesBefore;
 
         emit log_named_uint("fee bps", feeBps);

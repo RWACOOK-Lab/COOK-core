@@ -11,9 +11,6 @@ import { CookRewardMath } from "../../src/libraries/CookRewardMath.sol";
 import { CookTypes } from "../../src/types/CookTypes.sol";
 
 contract CookProductionMathHarness {
-    CookTypes.HourlyStream internal lpStream;
-    CookTypes.PurposeLedger internal ledger;
-
     function preview(CookTypes.LaunchParameters calldata params)
         external
         pure
@@ -44,14 +41,6 @@ contract CookProductionMathHarness {
         returns (CookTypes.PurposeAmounts memory)
     {
         return CookRewardMath.tradeEntitlements(total, holder, buyback, dev);
-    }
-
-    function launchSplit(uint256 total, uint8 holder, uint8 buyback, uint8 dev)
-        external
-        pure
-        returns (CookTypes.PurposeAmounts memory)
-    {
-        return CookRewardMath.launchEntitlements(total, holder, buyback, dev);
     }
 
     function addIncome(uint128 current, uint128 amount) external pure returns (uint128) {
@@ -104,36 +93,6 @@ contract CookProductionMathHarness {
 
     function sqrt(uint256 value) external pure returns (uint256) {
         return CookMath.sqrt(value);
-    }
-
-    function configureLpStream(uint40 currentStart, uint128 collected) external {
-        lpStream.currentStart = currentStart;
-        lpStream.lastUpdate = currentStart;
-        lpStream.currentCollected = collected;
-    }
-
-    function advanceLp(uint40 timestamp, uint128 activeLiquidity)
-        external
-        returns (uint128 donateAmount)
-    {
-        return CookRewardMath.advanceLp(lpStream, ledger, timestamp, activeLiquidity);
-    }
-
-    function recoverLp(uint128 activeLiquidity) external {
-        CookRewardMath.rescheduleLp(lpStream, activeLiquidity);
-    }
-
-    function lpState()
-        external
-        view
-        returns (uint128 collecting, uint128 releasing, uint128 reserve, uint128 ready)
-    {
-        return (
-            lpStream.currentCollected,
-            lpStream.releasingAmount - lpStream.released,
-            lpStream.rescheduleReserve,
-            ledger.lp
-        );
     }
 }
 
@@ -215,8 +174,6 @@ contract CookProductionMathTest is Test {
         vm.expectRevert(CookRewardMath.InvalidWeights.selector);
         harness.tradeSplit(100, 30, 20, 9);
         vm.expectRevert(CookRewardMath.InvalidWeights.selector);
-        harness.launchSplit(100, 61, 0, 0);
-        vm.expectRevert(CookRewardMath.InvalidWeights.selector);
         harness.tradeSplit(100, 0, 19, 41);
         vm.expectRevert(CookRewardMath.RewardRangeExceeded.selector);
         harness.tradeSplit(uint256(type(uint128).max) + 1, 30, 20, 10);
@@ -237,7 +194,7 @@ contract CookProductionMathTest is Test {
         assertEq(gross, result.spent + result.unused);
     }
 
-    function test_cumulativeAndLaunchSplitsMatchReferenceModel() external view {
+    function test_cumulativeTradeSplitMatchesReferenceModel() external view {
         CookTypes.PurposeAmounts memory nine = harness.tradeSplit(9, 30, 20, 10);
         assertEq(nine.lp, 2);
         assertEq(nine.platform, 0);
@@ -253,14 +210,6 @@ contract CookProductionMathTest is Test {
         assertEq(ten.buyback, 2);
         assertEq(ten.dev, 1);
         assertEq(ten.reserve, 0);
-
-        CookTypes.PurposeAmounts memory launch = harness.launchSplit(60, 30, 20, 10);
-        assertEq(launch.lp, 0);
-        assertEq(launch.platform, 0);
-        assertEq(launch.holder, 30);
-        assertEq(launch.buyback, 20);
-        assertEq(launch.dev, 10);
-        assertEq(launch.reserve, 0);
     }
 
     function test_rewardRangeHourlyAndHolderPrecision() external {
@@ -300,28 +249,6 @@ contract CookProductionMathTest is Test {
         assertEq(
             harness.vested(maximumBudget, collectedStart, releaseStart + 1_800), maximumBudget / 2
         );
-    }
-
-    function test_lpEmptyWindowReschedulesWithoutGivingRecoveryAnInstantReward() external {
-        harness.configureLpStream(7_200, 3_600);
-        assertEq(harness.advanceLp(14_400, 0), 0);
-        (uint128 collecting, uint128 releasing, uint128 reserve, uint128 ready) = harness.lpState();
-        assertEq(collecting, 0);
-        assertEq(releasing, 0);
-        assertEq(reserve, 3_600);
-        assertEq(ready, 0);
-
-        harness.recoverLp(1);
-        (collecting, releasing, reserve, ready) = harness.lpState();
-        assertEq(collecting, 3_600);
-        assertEq(reserve, 0);
-        assertEq(harness.advanceLp(18_000, 1), 0);
-        assertEq(harness.advanceLp(19_800, 1), 1_800);
-        (collecting, releasing, reserve, ready) = harness.lpState();
-        assertEq(collecting, 0);
-        assertEq(releasing, 1_800);
-        assertEq(reserve, 0);
-        assertEq(ready, 0);
     }
 
     function test_buybackBoundsAndExactLimitsMatchReferenceModel() external view {

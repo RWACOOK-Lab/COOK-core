@@ -28,9 +28,10 @@ T02_DEPLOYMENT_OUTPUT="${T02_RUN_RELATIVE}/deployment-manifest.json"
 T02_FORK_BLOCK="${T02_FORK_BLOCK:-$(cast block-number --rpc-url "${SEPOLIA_RPC_URL}")}"
 T02_DEPLOYER_ADDRESS="$(cast wallet address --private-key "${SEPOLIA_DEPLOYER_PRIVATE_KEY}")"
 T02_REMOTE_BALANCE="$(cast balance "${T02_DEPLOYER_ADDRESS}" --rpc-url "${SEPOLIA_RPC_URL}")"
+T02_MIN_DEPLOYER_BALANCE_WEI="${T02_MIN_DEPLOYER_BALANCE_WEI:-100000000000000000}"
 
-if (( T02_REMOTE_BALANCE < 500000000000000000 )); then
-    echo "Deployer ${T02_DEPLOYER_ADDRESS} needs at least 0.5 Sepolia ETH; current wei: ${T02_REMOTE_BALANCE}." >&2
+if (( T02_REMOTE_BALANCE < T02_MIN_DEPLOYER_BALANCE_WEI )); then
+    echo "Deployer ${T02_DEPLOYER_ADDRESS} needs at least ${T02_MIN_DEPLOYER_BALANCE_WEI} wei on the fork; current wei: ${T02_REMOTE_BALANCE}." >&2
     exit 1
 fi
 

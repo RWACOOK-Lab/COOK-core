@@ -9,3 +9,4 @@ deployments/
 lcov.info
 __pycache__/
 *.pyc
+/temp

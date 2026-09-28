@@ -9,10 +9,7 @@ import { BalanceDelta, BalanceDeltaLibrary } from "v4-core/src/types/BalanceDelt
 import { Currency } from "v4-core/src/types/Currency.sol";
 import { PoolIdLibrary } from "v4-core/src/types/PoolId.sol";
 import { PoolKey } from "v4-core/src/types/PoolKey.sol";
-import { ICookToken } from "../interfaces/ICookToken.sol";
-import { CookLpRewards } from "./CookLpRewards.sol";
 import { CookObservation } from "./CookObservation.sol";
-import { CookPayouts } from "./CookPayouts.sol";
 import { CookRewardMath } from "./CookRewardMath.sol";
 import { CookSafeTransfer } from "./CookSafeTransfer.sol";
 import { CookTypes } from "../types/CookTypes.sol";
@@ -21,7 +18,7 @@ interface IERC20LaunchBalance {
     function balanceOf(address account) external view returns (uint256);
 }
 
-/// @notice Fixed-position fee collection and recycling for the permanently locked launch LP.
+/// @notice Fixed-position fee collection for the permanently locked launch LP.
 library CookLaunchSettlement {
     using BalanceDeltaLibrary for BalanceDelta;
     using PoolIdLibrary for PoolKey;
@@ -31,9 +28,7 @@ library CookLaunchSettlement {
     error InsufficientAssetBacking();
     error UnauthorizedCallback();
     error AssetTransferFailed();
-
-    event LpRewardsDonated(address indexed token, uint256 amount);
-    event LaunchMemeRevenueBurned(address indexed token, uint256 amount);
+    event CreatorRewardsAccrued(address indexed token, uint256 pairedAmount, uint256 memeAmount);
 
     struct Params {
         address poolManager;
@@ -44,10 +39,6 @@ library CookLaunchSettlement {
         int24 tickLower;
         int24 tickUpper;
         uint128 launchLiquidity;
-        uint8 holderWeight;
-        uint8 buybackWeight;
-        uint8 devWeight;
-        bool memeIsToken0;
         uint40 timestamp;
     }
 
@@ -90,6 +81,7 @@ library CookLaunchSettlement {
 
     function settle(
         CookTypes.AccountingState storage accounting,
+        CookTypes.CreatorRewards storage rewards,
         CookTypes.AssetLiability storage liability,
         CookTypes.MarketState storage market,
         CookTypes.ObservationState storage observation,
@@ -97,7 +89,7 @@ library CookLaunchSettlement {
         address token,
         PoolKey memory key,
         uint40 timestamp
-    ) public returns (uint256 pairedRevenue, uint256 memeBurned) {
+    ) public returns (uint256 pairedRevenue, uint256 memeRevenue) {
         Params memory params = Params({
             poolManager: poolManager,
             token: token,
@@ -107,24 +99,8 @@ library CookLaunchSettlement {
             tickLower: market.launchTickLower,
             tickUpper: market.launchTickUpper,
             launchLiquidity: market.launchLiquidity,
-            holderWeight: market.holderWeight,
-            buybackWeight: market.buybackWeight,
-            devWeight: market.devWeight,
-            memeIsToken0: market.memeIsToken0,
             timestamp: timestamp
         });
-        uint128 donated = CookLpRewards.advanceAndDonate(
-            accounting.lpStream,
-            accounting.ledger,
-            liability,
-            params.poolManager,
-            params.key,
-            params.pairedAsset,
-            params.memeIsToken0,
-            params.timestamp
-        );
-        if (donated != 0) emit LpRewardsDonated(params.token, donated);
-
         CookObservation.writePool(
             observation, params.poolManager, params.key.toId(), params.timestamp
         );
@@ -145,28 +121,21 @@ library CookLaunchSettlement {
             revert InsufficientAssetBacking();
         }
         pairedRevenue = pairedAfter - pairedBefore;
-        memeBurned = memeAfter - memeBefore;
-        if (pairedRevenue > type(uint128).max || memeBurned > type(uint128).max) {
+        memeRevenue = memeAfter - memeBefore;
+        if (pairedRevenue > type(uint128).max || memeRevenue > type(uint128).max) {
             revert CookRewardMath.RewardRangeExceeded();
         }
-
-        if (memeBurned != 0) {
-            ICookToken(params.token).burnFromCore(memeBurned);
-            emit LaunchMemeRevenueBurned(params.token, memeBurned);
+        if (accounting.cumulativeLaunchRevenue + pairedRevenue > type(uint128).max) {
+            revert CookRewardMath.RewardRangeExceeded();
         }
-        if (pairedRevenue != 0) {
-            CookPayouts.allocateLaunchRevenue(
-                accounting,
-                liability,
-                params.token,
-                params.pairedAsset,
-                uint128(pairedRevenue),
-                params.holderWeight,
-                params.buybackWeight,
-                params.devWeight,
-                params.timestamp
-            );
+        accounting.cumulativeLaunchRevenue += pairedRevenue;
+        rewards.paired = CookRewardMath.addAccountedIncome(rewards.paired, uint128(pairedRevenue));
+        rewards.meme = CookRewardMath.addAccountedIncome(rewards.meme, uint128(memeRevenue));
+        liability.value += pairedRevenue;
+        if (pairedAfter < liability.value || memeAfter < rewards.meme) {
+            revert InsufficientAssetBacking();
         }
+        emit CreatorRewardsAccrued(token, pairedRevenue, memeRevenue);
     }
 
     function _previewFees(Params memory params)

@@ -33,10 +33,19 @@ library CookTypes {
         uint128 expectedPoolAmount;
     }
 
+    /// @notice One bounded V4 price step in a COOK user swap.
+    /// @dev Donation is made while this step's LP cohort is active. A boundary
+    /// crossing with zero starting liquidity must donate after the step.
+    struct SwapSegment {
+        uint160 priceLimitX96;
+        uint128 poolInput;
+        uint128 poolOutput;
+        bool donateAfter;
+    }
+
     struct ExecutionContext {
         ExecutionState state;
         address activeToken;
-        uint128 pendingTradeFee;
     }
 
     struct PoolIdentity {
@@ -48,6 +57,7 @@ library CookTypes {
 
     struct MarketState {
         address pairedAsset;
+        address creator;
         address devRecipient;
         bytes32 poolId;
         bytes32 launchPositionSalt;
@@ -77,7 +87,6 @@ library CookTypes {
     }
 
     struct PurposeLedger {
-        uint128 lp;
         uint128 platform;
         uint128 holder;
         uint128 buyback;
@@ -87,6 +96,11 @@ library CookTypes {
 
     struct AssetLiability {
         uint256 value;
+    }
+
+    struct CreatorRewards {
+        uint128 paired;
+        uint128 meme;
     }
 
     struct HourlyStream {
@@ -103,8 +117,6 @@ library CookTypes {
     struct AccountingState {
         PurposeLedger ledger;
         HourlyStream holderStream;
-        HourlyStream lpStream;
-        uint128 launchSplitReserve;
         uint40 holderCollapseTimestamp;
         uint256 cumulativeTradeFees;
         uint256 cumulativeLaunchRevenue;

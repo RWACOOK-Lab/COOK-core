@@ -1,0 +1,9 @@
+node_modules/
+build/
+generated/
+subgraph.yaml
+.env
+config/*.json
+!config/*.example.json
+tests/.latest.json
+tests/.bin/

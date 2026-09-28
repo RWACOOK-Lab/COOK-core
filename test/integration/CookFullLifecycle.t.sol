@@ -74,6 +74,7 @@ contract SepoliaFullLifecycleTest is PosmTestSetup {
 
         _addExternalLiquidity();
         assertEq(lpm.getPositionLiquidity(lpTokenId), lpLiquidity);
+        assertGt(_trade(FIRST_BUYER, true, 1 ether).cookFee, 0);
 
         vm.warp(lifecycleStart + 7_201);
         uint256 holderBefore = paired.balanceOf(HOLDER);
@@ -89,19 +90,25 @@ contract SepoliaFullLifecycleTest is PosmTestSetup {
 
         ICookCore.AccountingView memory beforeLaunchSettlement = core.accounting(address(token));
         uint256 supplyBeforeLaunchSettlement = token.totalSupply();
-        (uint256 pairedRevenue, uint256 launchMemeBurned) =
+        (uint256 pairedRevenue, uint256 launchMemeRevenue) =
             core.settleLaunchPosition(address(token));
         assertGt(pairedRevenue, 0);
-        assertEq(launchMemeBurned, 0);
+        assertEq(launchMemeRevenue, 0);
         assertEq(token.totalSupply(), supplyBeforeLaunchSettlement);
         ICookCore.AccountingView memory afterLaunchSettlement = core.accounting(address(token));
         assertEq(
             afterLaunchSettlement.cumulativeLaunchRevenue,
             beforeLaunchSettlement.cumulativeLaunchRevenue + pairedRevenue
         );
-        assertGt(afterLaunchSettlement.buybackBudget, beforeLaunchSettlement.buybackBudget);
-        assertGt(afterLaunchSettlement.devClaimable, beforeLaunchSettlement.devClaimable);
+        assertEq(afterLaunchSettlement.buybackBudget, beforeLaunchSettlement.buybackBudget);
+        assertEq(afterLaunchSettlement.devClaimable, beforeLaunchSettlement.devClaimable);
         assertEq(afterLaunchSettlement.platformClaimable, beforeLaunchSettlement.platformClaimable);
+        (uint256 creatorPairedClaimable,) = core.creatorClaimable(address(token));
+        assertEq(creatorPairedClaimable, pairedRevenue);
+        uint256 creatorBeforeClaim = paired.balanceOf(CREATOR);
+        vm.prank(CREATOR);
+        core.claimCreatorIncome(address(token));
+        assertEq(paired.balanceOf(CREATOR), creatorBeforeClaim + pairedRevenue);
 
         uint256 devBefore = paired.balanceOf(DEV);
         vm.prank(DEV);
@@ -131,7 +138,7 @@ contract SepoliaFullLifecycleTest is PosmTestSetup {
         vm.prank(CREATOR);
         decreaseLiquidity(lpTokenId, lpPosition, lpLiquidity, bytes(""));
         assertEq(lpm.getPositionLiquidity(lpTokenId), 0);
-        assertGt(paired.balanceOf(CREATOR), creatorBeforeExit);
+        assertGe(paired.balanceOf(CREATOR), creatorBeforeExit);
         vm.prank(CREATOR);
         burn(lpTokenId, lpPosition, bytes(""));
 

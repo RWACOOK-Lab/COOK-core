@@ -1,6 +1,8 @@
 # COOK 合约开发 TODO
 
-基于产品设计 V1.8；更新日期：2026-09-20。详细依赖、交付物和验收标准见[实施计划](docs/COOK-contract-implementation-plan.md)，本轮回答见[产品确认记录](docs/product-clarifications.md)。本文件是执行状态的唯一清单；已完成项附验收证据，未勾选项仍不得视为可用。
+基于产品设计 V1.9；更新日期：2026-09-28。详细依赖、交付物和验收标准见[实施计划](docs/COOK-contract-implementation-plan.md)及[D08 Creator 初始 LP 收益权](docs/specs/d08-creator-lp-rewards.md)。本文件保留 I07/I08/T02 的历史验收记录；当前 LP 和发行仓位收益规则以 D08 为准。
+
+- [x] **D08｜Creator 初始 LP 收益权。**固定 Creator 领取永久锁仓的股币/MEME 费用；COOK 股币侧交易费的 LP 30% 在成交时按实际经过的价格段与活跃流动性即时记入 V4，外部 LP 保持官方仓位管理。负责人：Codex；验收证据：[D08 规则及验收记录](docs/specs/d08-creator-lp-rewards.md)，`forge test` 263 项、子图测试、ABI/格式/静态检查、Anvil 部署及 Sepolia 固定区块 fork 生命周期均通过。发布前审计仍未完成。
 
 P0 = 实现前必须解决；P1 = 完整 V1 开发与验证；P2 = 发布前必做。只有交付物和验收证据齐全才勾选；进行中在对应行补充负责人、记录链接和阻塞原因。不因勾选计划任务而自动开展主网部署。
 
@@ -44,7 +46,7 @@ I02 与 I03 可并行；I08 与 I09 可并行。每项完成包含自身测试�
 
 ## 3. P1 测试与完整验收
 
-- [x] **T02｜P1｜测试资产全周期演练。**在启动时最新 Sepolia 区块的隔离 Anvil fork 上，使用 `.env` 部署账户的实际 fork 余额完成真实 CREATE/CREATE2 部署，向 22 个干净的本地角色账户分发原生资产和 mockSPCX，在两个共享配对资产的独立市场中串行演练创建/第三方首买、多用户交易/转账、13 个实际 Holder 的三窗口精确分红、四类官方 PositionManager LP、固定 Dev/平台受益和跨市场隔离、发行回流、三次成功回购及无新收入失败、收入刷新恢复与所有 LP 退出；所有签名交易仅广播到 localhost，不要求 Sepolia 公共网广播或 BSC fork。依赖：I11、D02、T01。负责人：Codex；交付物：`script/t02-sepolia-fork-lifecycle.mjs`、`script/run-t02-sepolia-fork.sh`、`make t02-fork`、[完整流程说明](docs/validation/t02-sepolia-fork-lifecycle-guide.md)与[验收记录](docs/validation/t02-test-asset-lifecycle.md)；验收证据：Foundry 1.8.3 下 20 笔部署交易、177 笔生命周期交易、7 个指定 custom error 失败场景和 296 项精确数值/不变量断言通过，失败断言为零；详细 calldata/value/nonce/receipt/gas/事件/状态由每次运行自动保存到脱敏产物。真实 Stove 和 BSC 回归仍属 P2。
+- [x] **T02｜P1｜测试资产全周期演练。**在启动时最新 Sepolia 区块的隔离 Anvil fork 上，使用 `.env` 部署账户的实际 fork 余额完成真实 CREATE/CREATE2 部署，向 22 个干净的本地角色账户分发原生资产和 mockSPCX，在两个共享配对资产的独立市场中串行演练创建/第三方首买、多用户交易/转账、13 个实际 Holder 的三窗口精确分红、四类官方 PositionManager LP、固定 Dev/平台受益和跨市场隔离、Creator 双资产收益结算、三次成功回购及无新收入失败、收入刷新恢复与所有 LP 退出；所有签名交易仅广播到 localhost，不要求 Sepolia 公共网广播或 BSC fork。依赖：I11、D02、T01。负责人：Codex；交付物：`script/t02-sepolia-fork-lifecycle.mjs`、`script/run-t02-sepolia-fork.sh`、`make t02-fork`、[完整流程说明](docs/validation/t02-sepolia-fork-lifecycle-guide.md)与[验收记录](docs/validation/t02-test-asset-lifecycle.md)；验收证据：Foundry 1.8.3 下 19 笔部署交易、178 笔生命周期交易、8 个指定 custom error 失败场景和 306 项精确数值/不变量断言通过，失败断言为零；详细 calldata/value/nonce/receipt/gas/事件/状态由每次运行自动保存到脱敏产物。真实 Stove 和 BSC 回归仍属 P2。
 - [x] **T03｜P1｜状态序列模糊测试与资金不变量。**I03 后开始；最终依赖：I11、T01。负责人：Codex；交付物：`test/invariant/CookStatefulInvariant.t.sol`、Foundry invariant profiles；验收证据：[T03 验收记录](docs/validation/t03-stateful-invariants.md)，两个共享资产市场上 11 类公开动作均实际命中，5 项 invariant 各完成 64×64 状态调用且 Handler 零回滚，覆盖资产背书、累计收入、供应销毁、holder 权益、跨池隔离、失败回购原子性及外部 LP。
 - [x] **T04｜P1｜经济与可用性仿真。**D07 后开始；最终依赖：D07、I10。负责人：Codex；交付物：`CookEconomicSimulation.t.sol`、`CookNarrowLpSimulation.t.sol`、V1.8 收入代际门禁；验收证据：[T04 验收记录](docs/validation/t04-economic-availability.md)。新增仿真先复现 5 窗口正收益源码反例，并证明仅收紧单次限价会在 10 窗口再次失效；修复后同一收入快照最多连续回购两次，后续需至少等于上一笔实际支出的新增真实收入。既有 36+18 组矩阵继续通过；新增 12 组十窗口攻击全部负收益，双排序连续 6 轮新增预算均推进，窄区间 LP、30 天无人调用、零流动性断档和共享资产跨池场景通过。
 - [ ] **T05｜P1｜攻击面、资源和压力验证。**随实现推进；最终依赖：I11、D07。回调/重入、长期空闲、gas 与尺寸检查通过。

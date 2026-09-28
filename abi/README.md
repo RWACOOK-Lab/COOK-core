@@ -9,4 +9,4 @@ make abi
 git diff --exit-code -- abi
 ```
 
-These are the current P1 integration ABIs. P2/R02 will freeze the audited release ABIs together with deployment addresses, bytecode hashes and reproduction instructions.
+These are the current D08 integration ABIs, including the fixed Creator beneficiary and paired/MEME income claim functions. Release ABIs will be frozen with audited bytecode, deployment addresses, hashes, and reproduction instructions.

@@ -15,8 +15,6 @@ import { CookSwapExecutor } from "../../src/CookSwapExecutor.sol";
 import { CookToken } from "../../src/CookToken.sol";
 import { ICookCore } from "../../src/interfaces/ICookCore.sol";
 import { ICookFactory } from "../../src/interfaces/ICookFactory.sol";
-import { CookRewardMath } from "../../src/libraries/CookRewardMath.sol";
-import { CookTypes } from "../../src/types/CookTypes.sol";
 import { MockAssetRegistry } from "../../src/mocks/MockAssetRegistry.sol";
 import { MockSPCX } from "../../src/mocks/MockSPCX.sol";
 
@@ -63,6 +61,7 @@ contract CookLaunchSettlementTest is Deployers {
     }
 
     function test_zeroIntegerFeesDoNotAdvanceLaunchPositionSnapshot() external {
+        core.settleLaunchPosition(address(token));
         (int24 lower, int24 upper, bytes32 salt, uint128 launchLiquidity,) =
             core.launchPosition(address(token));
         PoolId poolId = PoolId.wrap(core.market(address(token)).poolId);
@@ -74,22 +73,25 @@ contract CookLaunchSettlementTest is Deployers {
         (uint256 current0, uint256 current1) = manager.getFeeGrowthInside(poolId, lower, upper);
         assertTrue(current0 != last0Before || current1 != last1Before);
 
+        uint256 cumulativeBefore = core.accounting(address(token)).cumulativeLaunchRevenue;
         vm.prank(BOB);
-        (uint256 pairedRevenue, uint256 memeBurned) = core.settleLaunchPosition(address(token));
+        (uint256 pairedRevenue, uint256 memeRevenue) = core.settleLaunchPosition(address(token));
         assertEq(pairedRevenue, 0);
-        assertEq(memeBurned, 0);
+        assertEq(memeRevenue, 0);
 
         (uint128 liquidityAfter, uint256 last0After, uint256 last1After) =
             manager.getPositionInfo(poolId, address(core), lower, upper, salt);
         assertEq(liquidityAfter, launchLiquidity);
         assertEq(last0After, last0Before);
         assertEq(last1After, last1Before);
-        assertEq(core.accounting(address(token)).cumulativeLaunchRevenue, 0);
+        assertEq(core.accounting(address(token)).cumulativeLaunchRevenue, cumulativeBefore);
     }
 
-    function test_positivePairedAndMemeFeesRecycleOnlyActualRevenueAndBurnMeme() external {
+    function test_positivePairedAndMemeFeesBelongToCreatorWithoutUnlockingPrincipal() external {
         _donate(60 ether, 12 ether);
         ICookCore.AccountingView memory beforeAccounting = core.accounting(address(token));
+        (uint256 pairedClaimableBefore, uint256 memeClaimableBefore) =
+            core.creatorClaimable(address(token));
         uint256 liabilityBefore = core.pairedAssetLiability(address(paired));
         uint256 pairedBalanceBefore = paired.balanceOf(address(core));
         uint256 coreMemeBefore = token.balanceOf(address(core));
@@ -99,105 +101,75 @@ contract CookLaunchSettlementTest is Deployers {
 
         vm.prank(BOB);
         uint256 gasBefore = gasleft();
-        (uint256 pairedRevenue, uint256 memeBurned) = core.settleLaunchPosition(address(token));
+        (uint256 pairedRevenue, uint256 memeRevenue) = core.settleLaunchPosition(address(token));
         uint256 gasUsed = gasBefore - gasleft();
 
         emit log_named_uint("launch settlement gas", gasUsed);
         assertLe(gasUsed, 650_000);
         assertGt(pairedRevenue, 0);
-        assertGt(memeBurned, 0);
+        assertGt(memeRevenue, 0);
         assertEq(paired.balanceOf(address(core)), pairedBalanceBefore + pairedRevenue);
         assertEq(core.pairedAssetLiability(address(paired)), liabilityBefore + pairedRevenue);
-        assertEq(token.balanceOf(address(core)), coreMemeBefore);
-        assertEq(token.totalSupply(), supplyBefore - memeBurned);
+        assertEq(token.balanceOf(address(core)), coreMemeBefore + memeRevenue);
+        assertEq(token.totalSupply(), supplyBefore);
         (uint128 liquidityAfter,,) = manager.getPositionInfo(
             PoolId.wrap(core.market(address(token)).poolId), address(core), lower, upper, salt
         );
         assertEq(liquidityAfter, launchLiquidity);
-
-        CookTypes.PurposeAmounts memory expected =
-            CookRewardMath.launchEntitlements(pairedRevenue, 30, 20, 10);
         ICookCore.AccountingView memory afterAccounting = core.accounting(address(token));
-        assertEq(afterAccounting.cumulativeLaunchRevenue, pairedRevenue);
         assertEq(
-            afterAccounting.holderCollecting, beforeAccounting.holderCollecting + expected.holder
+            afterAccounting.cumulativeLaunchRevenue,
+            beforeAccounting.cumulativeLaunchRevenue + pairedRevenue
         );
-        assertEq(afterAccounting.buybackBudget, beforeAccounting.buybackBudget + expected.buyback);
-        assertEq(afterAccounting.devClaimable, beforeAccounting.devClaimable + expected.dev);
-        assertEq(afterAccounting.launchSplitReserve, expected.reserve);
-        assertEq(afterAccounting.lpCollecting, beforeAccounting.lpCollecting);
+        assertEq(afterAccounting.holderCollecting, beforeAccounting.holderCollecting);
+        assertEq(afterAccounting.buybackBudget, beforeAccounting.buybackBudget);
+        assertEq(afterAccounting.devClaimable, beforeAccounting.devClaimable);
         assertEq(afterAccounting.platformClaimable, beforeAccounting.platformClaimable);
         assertEq(afterAccounting.tradeSplitReserve, beforeAccounting.tradeSplitReserve);
         assertEq(afterAccounting.cumulativeTradeFees, beforeAccounting.cumulativeTradeFees);
+        (uint256 pairedClaimable, uint256 memeClaimable) = core.creatorClaimable(address(token));
+        assertEq(pairedClaimable, pairedClaimableBefore + pairedRevenue);
+        assertEq(memeClaimable, memeClaimableBefore + memeRevenue);
 
-        _donate(2, 0);
-        (uint256 secondRevenue, uint256 secondMemeBurned) =
-            core.settleLaunchPosition(address(token));
-        assertGt(secondRevenue, 0);
-        assertEq(secondMemeBurned, 0);
-        uint256 cumulativeRevenue = pairedRevenue + secondRevenue;
-        CookTypes.PurposeAmounts memory cumulativeExpected =
-            CookRewardMath.launchEntitlements(cumulativeRevenue, 30, 20, 10);
-        afterAccounting = core.accounting(address(token));
-        assertEq(afterAccounting.cumulativeLaunchRevenue, cumulativeRevenue);
-        assertEq(
-            afterAccounting.holderCollecting,
-            beforeAccounting.holderCollecting + cumulativeExpected.holder
-        );
-        assertEq(
-            afterAccounting.buybackBudget,
-            beforeAccounting.buybackBudget + cumulativeExpected.buyback
-        );
-        assertEq(
-            afterAccounting.devClaimable, beforeAccounting.devClaimable + cumulativeExpected.dev
-        );
-        assertEq(afterAccounting.launchSplitReserve, cumulativeExpected.reserve);
+        vm.prank(BOB);
+        vm.expectRevert(ICookCore.UnauthorizedCallback.selector);
+        core.claimCreatorIncome(address(token));
 
-        (pairedRevenue, memeBurned) = core.settleLaunchPosition(address(token));
-        assertEq(pairedRevenue, 0);
-        assertEq(memeBurned, 0);
-        assertEq(core.accounting(address(token)).cumulativeLaunchRevenue, cumulativeRevenue);
+        uint256 creatorPairedBefore = paired.balanceOf(CREATOR);
+        uint256 creatorMemeBefore = token.balanceOf(CREATOR);
+        vm.prank(CREATOR);
+        (uint256 paidPaired, uint256 paidMeme) = core.claimCreatorIncome(address(token));
+        assertEq(paidPaired, pairedClaimable);
+        assertEq(paidMeme, memeClaimable);
+        assertEq(paired.balanceOf(CREATOR), creatorPairedBefore + paidPaired);
+        assertEq(token.balanceOf(CREATOR), creatorMemeBefore + paidMeme);
+        assertEq(token.totalSupply(), supplyBefore);
+        (pairedClaimable, memeClaimable) = core.creatorClaimable(address(token));
+        assertEq(pairedClaimable, 0);
+        assertEq(memeClaimable, 0);
     }
 
-    function test_settlementAdvancesDueLpDonationBeforeRecyclingLaunchShare() external {
-        ICookCore.AccountingView memory beforeAccounting = core.accounting(address(token));
-        assertGt(beforeAccounting.lpCollecting, 0);
-        vm.warp(START + 5_400);
-
-        (uint256 pairedRevenue, uint256 memeBurned) = core.settleLaunchPosition(address(token));
+    function test_creatorLpFeeIsAvailableWithoutHourlyDelay() external {
+        (uint256 pairedRevenue, uint256 memeRevenue) = core.settleLaunchPosition(address(token));
         assertGt(pairedRevenue, 0);
-        assertEq(memeBurned, 0);
-
-        ICookCore.AccountingView memory afterAccounting = core.accounting(address(token));
-        CookTypes.PurposeAmounts memory expected =
-            CookRewardMath.launchEntitlements(pairedRevenue, 30, 20, 10);
-        assertEq(afterAccounting.cumulativeLaunchRevenue, pairedRevenue);
-        assertEq(afterAccounting.platformClaimable, beforeAccounting.platformClaimable);
-        assertEq(afterAccounting.holderCollecting, expected.holder);
-        assertEq(afterAccounting.buybackBudget, beforeAccounting.buybackBudget + expected.buyback);
-        assertEq(afterAccounting.devClaimable, beforeAccounting.devClaimable + expected.dev);
-        assertEq(afterAccounting.launchSplitReserve, expected.reserve);
+        assertEq(memeRevenue, 0);
+        (uint256 pairedClaimable,) = core.creatorClaimable(address(token));
+        assertEq(pairedClaimable, pairedRevenue);
     }
 
-    function test_launchHolderShareRedirectsToBuybackWhenNoEligibleHolderExists() external {
+    function test_creatorIncomeDoesNotDependOnEligibleHolders() external {
         _sell(ALICE, uint128(token.balanceOf(ALICE)));
         assertEq(token.eligibleSupply(), 0);
         _donate(60 ether, 0);
         ICookCore.AccountingView memory beforeAccounting = core.accounting(address(token));
 
-        (uint256 pairedRevenue, uint256 memeBurned) = core.settleLaunchPosition(address(token));
+        (uint256 pairedRevenue, uint256 memeRevenue) = core.settleLaunchPosition(address(token));
         assertGt(pairedRevenue, 0);
-        assertEq(memeBurned, 0);
-
-        CookTypes.PurposeAmounts memory expected =
-            CookRewardMath.launchEntitlements(pairedRevenue, 30, 20, 10);
+        assertEq(memeRevenue, 0);
         ICookCore.AccountingView memory afterAccounting = core.accounting(address(token));
         assertEq(afterAccounting.holderCollecting, beforeAccounting.holderCollecting);
-        assertEq(
-            afterAccounting.buybackBudget,
-            beforeAccounting.buybackBudget + expected.holder + expected.buyback
-        );
-        assertEq(afterAccounting.devClaimable, beforeAccounting.devClaimable + expected.dev);
+        assertEq(afterAccounting.buybackBudget, beforeAccounting.buybackBudget);
+        assertEq(afterAccounting.devClaimable, beforeAccounting.devClaimable);
     }
 
     function test_positiveSettlementWorksForBothTokenOrderings() external {
@@ -225,12 +197,16 @@ contract CookLaunchSettlementTest is Deployers {
                 key, memeIsToken0 ? 3 ether : 5 ether, memeIsToken0 ? 5 ether : 3 ether, ZERO_BYTES
             );
             uint256 supplyBefore = marketToken.totalSupply();
-            (uint256 pairedRevenue, uint256 memeBurned) =
+            (uint256 pairedRevenue, uint256 memeRevenue) =
                 core.settleLaunchPosition(address(marketToken));
             assertGt(pairedRevenue, 0);
-            assertGt(memeBurned, 0);
-            assertEq(marketToken.totalSupply(), supplyBefore - memeBurned);
+            assertGt(memeRevenue, 0);
+            assertEq(marketToken.totalSupply(), supplyBefore);
             assertEq(core.accounting(address(marketToken)).cumulativeLaunchRevenue, pairedRevenue);
+            (uint256 claimablePaired, uint256 claimableMeme) =
+                core.creatorClaimable(address(marketToken));
+            assertEq(claimablePaired, pairedRevenue);
+            assertEq(claimableMeme, memeRevenue);
         }
     }
 

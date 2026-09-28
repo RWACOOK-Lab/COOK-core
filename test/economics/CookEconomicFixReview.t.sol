@@ -30,8 +30,6 @@ contract CookEconomicFixReviewTest is CookEconomicReviewTest {
         core.settleLaunchPosition(address(meme));
         core.claimDevIncome(address(meme));
         assertEq(core.accounting(address(meme)).devClaimable, 0);
-        assertEq(core.accounting(address(meme)).lpCollecting, 0);
-        assertEq(core.accounting(address(meme)).lpReleasing, 0);
         _reviewFundAndApprove(meme, DEV, 100 ether);
         uint256 before = paired.balanceOf(DEV);
         uint256 checkpoint = vm.snapshotState();
@@ -111,7 +109,8 @@ contract CookEconomicFixReviewTest is CookEconomicReviewTest {
         assertEq(afterExit.cumulativeTradeFees, cumulativeAfterExit);
         assertEq(
             core.pairedAssetLiability(HIGH_PAIRED),
-            liabilityBeforeExit + exit.cookFee,
+            liabilityBeforeExit + exit.cookFee
+                - (cumulativeAfterExit * 30 / 100 - beforeExit.cumulativeTradeFees * 30 / 100),
             "fee liability must be conserved while purposes are reclassified"
         );
 
@@ -193,8 +192,10 @@ contract CookEconomicFixReviewTest is CookEconomicReviewTest {
         assertEq(meme.balanceOf(DEV), 0);
         vm.warp(21_600);
         core.settleLaunchPosition(address(meme));
+        vm.prank(CREATOR);
+        core.claimCreatorIncome(address(meme));
         core.claimDevIncome(address(meme));
-        pnl = int256(paired.balanceOf(DEV)) - int256(before);
+        pnl = int256(paired.balanceOf(DEV) + paired.balanceOf(CREATOR)) - int256(before);
     }
 
     function _prepareTwoBuybackStrategy(TwoBuybackCase memory scenario)
@@ -216,13 +217,13 @@ contract CookEconomicFixReviewTest is CookEconomicReviewTest {
         _reviewRoundTrips(meme, TRADER, uint128(seedGross), scenario.seedRounds);
         vm.warp(14_400);
         core.settleLaunchPosition(address(meme));
+        vm.prank(CREATOR);
+        core.claimCreatorIncome(address(meme));
         core.claimDevIncome(address(meme));
         assertEq(core.accounting(address(meme)).devClaimable, 0);
-        assertEq(core.accounting(address(meme)).lpCollecting, 0);
-        assertEq(core.accounting(address(meme)).lpReleasing, 0);
 
         _reviewFundAndApprove(meme, DEV, 100 ether, scenario.pairedAsset);
-        attackerPairedBefore = paired.balanceOf(DEV);
+        attackerPairedBefore = paired.balanceOf(DEV) + paired.balanceOf(CREATOR);
     }
 
     function _assertShallowBuybackIsAtomicallyRejected(TwoBuybackCase memory scenario) private {

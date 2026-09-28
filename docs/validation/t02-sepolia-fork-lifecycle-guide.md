@@ -1,9 +1,11 @@
 # T02 Sepolia Anvil Fork 全生命周期演练说明
 
+> 当前流程已按 [D08 Creator 初始 LP 收益权](../specs/d08-creator-lp-rewards.md) 更新。`make t02-fork` 执行下述双市场、多角色、带结构化证据的完整演练；单市场快速 fork 回归使用 `make d08-fork`。
+
 本文定义 T02 的可重现流程、独立数值公式和验收标准。文档不依赖某次运行的区块号、
 合约地址或交易 hash；每次运行的实际数据由脚本写入 `deployments/` 下的时间戳目录。
 
-一键入口：
+完整 T02 fork 演练：
 
 ```bash
 make t02-fork
@@ -64,7 +66,7 @@ SEPOLIA_DEPLOYER_PRIVATE_KEY=<private-key>
 ```
 
 工具链要求：Foundry 1.8.3、Solc 0.8.26、Cancun EVM、Node.js 与锁定的 ethers 版本。部署者在
-fork 点必须持有至少 `0.5 ETH`。
+fork 点默认至少持有 `0.1 ETH`；可用 `T02_MIN_DEPLOYER_BALANCE_WEI` 调整预检门槛，实际交易仍需足够的 fork 内 gas。
 
 每次运行创建：
 
@@ -135,8 +137,8 @@ Dev      = floor(F * devWeight / 100)
 Reserve  = F - LP - Platform - Holder - Buyback - Dev
 ```
 
-每个市场的 `cumulativeTradeFees`、收集流、buyback budget、Dev/Platform claimable 和 reserve 都必须与独立
-参考值精确相等。
+每个市场的 `cumulativeTradeFees`、Holder 收集流、buyback budget、Dev/Platform claimable 和 reserve 都必须与独立
+参考值精确相等。LP 份额不留在 Core 账本中；脚本汇总各交易的 `LpRewardsDonated` 事件，并与累计 LP 应得值精确对照。
 
 ## 7. 多 Holder 分红验证
 
@@ -147,7 +149,7 @@ Market A 同时跟踪创建者、首买者、交易者、五个显式 Holder 和
 2. 首买者和交易者向多个 Holder 转账。
 3. 在释放窗口中点，旧 Holder 向晚进入 Holder 转账一半持仓。
 4. 在窗口结束后由所有实际持有人逐一领取。
-5. 在第二收入窗口和发行回流窗口重复逐人验证。
+5. 在第二和第三个交易收入窗口重复逐人验证。
 
 独立 Holder 参考模型使用 `K = 1e36`：
 
@@ -161,7 +163,7 @@ expected = storedClaimable + newlyClaimable
 前两个窗口还从独立累加的 Holder 预算、小时 bucket 起点、实际时间差、eligible supply
 和全局余数计算中点/终点 `indexDelta`，与 Token 的全局 `dividendIndex` 推进精确对照。这使参考模型不仅复算
 个人 getter，也能发现释放金额、全局索引或转账时点推进错误。
-三个窗口还分别将所有 Holder 实际领取合计与独立 Trade/Launch 预算对照，误差仅允许每个受益人
+三个窗口还分别将所有 Holder 实际领取合计与独立交易费预算对照，误差仅允许每个受益人
 一次向下取整可能引入的明确 dust 上限。
 
 对每个 Holder 都必须同时满足：
@@ -189,7 +191,7 @@ Market A 建立四个官方 PositionManager 仓位：
 | inactiveBelow | 全程位于当前价格下方 | 验证非活跃仓位收益为零 |
 
 四个仓位铸造后立即执行纯领取，两种资产增量必须均为零，证明新仓位不能获得入场前的
-历史收益。
+历史收益。D08 的 LP 收益随每笔交易立即归属，不按小时释放。
 
 fullA NFT 在领取前转给新 owner；原 owner 余额不得增加，新 owner 获得未领收益。
 
@@ -204,7 +206,7 @@ abs(rewardA * liquidityB - rewardB * liquidityA)
 除比例校验外，脚本还从 `LpRewardsDonated.amount`、捐赠前 active liquidity 和 V4 `Q128` fee-growth 取整规则
 独立计算每个活跃仓位的绝对应得数，并与实际 paired 余额增量精确比较。
 
-第一窗口后 fullB 完全退出并销毁 NFT。第二窗口中：
+第一组交易后 fullB 完全退出并销毁 NFT。后续交易中：
 
 - fullB 不得获得新 LP 收益；
 - fullA 和 activeNarrow 必须获得正收益；
@@ -213,19 +215,12 @@ abs(rewardA * liquidityB - rewardB * liquidityA)
 
 最后所有剩余仓位全部退出并销毁 NFT，链上 liquidity 必须归零。
 
-## 9. 发行收入与 Dev/平台
+## 9. Creator 发行仓位收益与 Dev/平台
 
-发行仓位收入 `R` 按可配置的 60% 权重独立计算：
-
-```text
-Holder  = floor(R * holderWeight / 60)
-Buyback = floor(R * buybackWeight / 60)
-Dev     = floor(R * devWeight / 60)
-Reserve = R - Holder - Buyback - Dev
-```
-
-`LaunchRevenueRecycled` 事件、累计发行收入、Holder 收集流、buyback budget、Dev claimable 和 reserve
-必须与该公式一致。
+锁定的发行仓位产生的 paired/MEME 费用归固定 Creator。脚本用 `settleLaunchPosition` 预演与
+`CreatorRewardsAccrued` 事件核对两种资产，检查累计 paired 发行收入和 Creator claimable 增量；
+Holder、回购、Dev 账本不得因这次结算变化。非 Creator 领取必须失败，Creator 领取后两种资产余额
+增量须等于 claimable，claimable 清零且 paired 负债相应减少。发行仓位本金保持锁定。
 
 Dev 配对资产领取由无关 Keeper 触发，但资产必须只进入创建时固定的 Dev。验证：
 
@@ -258,7 +253,7 @@ caller paired/MEME balances unchanged
 executor paired/MEME balances == 0
 ```
 
-一笔回购可能在同一 receipt 中触发 LP 小时捐赠，因此总负债变化的正确公式是：
+一笔回购若在同一 receipt 中触发 LP 捐赠，总负债变化的正确公式是：
 
 ```text
 liabilityBefore - liabilityAfter == buyback spent + same-receipt LP donation
@@ -297,6 +292,7 @@ liabilityBefore - liabilityAfter == buyback spent + same-receipt LP donation
 - Core mockSPCX 余额等于两市场合计负债。
 - Executor 的 mockSPCX、Market A MEME 和 Market B MEME 余额均为零。
 - 两市场 Dev/Platform claimable 在领取后均为零。
+- Market A 的 Creator paired/MEME claimable 在领取后均为零；发行仓位本金保持锁定。
 - Factory 的未领原生发行费为零。
 - 四个外部 LP 的 liquidity 均为零，NFT 全部销毁。
 - 成功回购总销毁量等于 total supply 累计下降量。
@@ -329,7 +325,7 @@ raw logs / parsed events
 4. 所有数值断言 `passed == true`。
 5. 多 Holder 三个领取窗口的逐人/合计 expected 与 actual 精确一致。
 6. 多 LP 的历史收益隔离、比例、活跃性、NFT 转移和退出断言全部成立。
-7. 两市场的 Dev/平台和用途账本无串账。
+7. Creator 发行仓位收益只归创建者，且两市场的 Dev/平台和用途账本无串账。
 8. 回购预演、事件、账本、负债、供应量及收入刷新门禁全部一致。
 9. 终态资产背书和 Executor 零留存成立。
 
