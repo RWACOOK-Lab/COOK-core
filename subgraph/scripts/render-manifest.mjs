@@ -1,6 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
@@ -9,15 +10,11 @@ const REQUIRED_VERIFICATIONS = [
   "chainIdMatched",
   "poolManagerRuntimeMatched",
   "assetRegistryHasCode",
-  "assetRegistryAdminMatched",
+  "assetRegistryAdminVerified",
   "immutableBindingsMatched",
+  "feeRecipientsVerified",
   "hookPermissionsMatched"
 ];
-
-function readArgument(name) {
-  const index = process.argv.indexOf(name);
-  return index === -1 ? undefined : process.argv[index + 1];
-}
 
 export function assertAddress(value, label) {
   if (!/^0x[0-9a-fA-F]{40}$/.test(value ?? "") || value.toLowerCase() === ZERO_ADDRESS) {
@@ -33,13 +30,19 @@ export function assertBlock(value, label) {
   return value;
 }
 
-export function fromDeployment(report, networkOverride, allowUnverified = false) {
-  if (report.schemaVersion !== 2 || report.status !== "complete") {
-    throw new Error("deployment report must be a completed schemaVersion 2 report");
+export function fromDeployment(report, networkOverride) {
+  if (report.schemaVersion !== 3 || report.status !== "complete") {
+    throw new Error("deployment report must be a completed schemaVersion 3 report");
   }
-  const reportChainId = String(report.chainId ?? report.config?.chainId ?? "");
+  if (!networkOverride) {
+    throw new Error("--network is required when using --deployment (for example: sepolia or bsc)");
+  }
+  if (!Object.hasOwn(KNOWN_CHAIN_IDS, networkOverride)) {
+    throw new Error("--network must be sepolia or bsc when using --deployment");
+  }
+  const reportChainId = String(report.chainId ?? "");
   const expectedChainId = KNOWN_CHAIN_IDS[networkOverride];
-  if (expectedChainId && reportChainId !== expectedChainId) {
+  if (reportChainId !== expectedChainId) {
     throw new Error(
       `deployment chainId ${reportChainId || "missing"} does not match ${networkOverride} (${expectedChainId})`
     );
@@ -47,22 +50,22 @@ export function fromDeployment(report, networkOverride, allowUnverified = false)
   if (report.verification) {
     const failed = REQUIRED_VERIFICATIONS.filter((name) => report.verification[name] !== true);
     if (failed.length) throw new Error(`deployment verification failed: ${failed.join(", ")}`);
-  } else if (!allowUnverified) {
-    throw new Error("deployment report has no verification record; pass --allow-unverified only for local fixtures");
+  } else {
+    throw new Error("deployment report has no verification record");
   }
 
   const contracts = report.contracts ?? {};
-  const factory = contracts.cookFactory ?? contracts.factory;
-  const core = contracts.cookCore ?? contracts.core;
+  const factory = contracts.cookFactory;
+  const core = contracts.cookCore;
   const registry = contracts.assetRegistry;
-  const transactionBlock = (label) =>
-    report.transactions?.find((transaction) => transaction.label === label)?.blockNumber;
-  const factoryStartBlock = factory?.deployedAtBlock ?? transactionBlock("CookFactory");
-  const coreStartBlock = core?.deployedAtBlock ?? transactionBlock("CookCore");
-  const registryStartBlock =
-    registry?.deployedAtBlock ??
-    transactionBlock("CookAssetRegistry") ??
-    transactionBlock("MockAssetRegistry");
+  const factoryStartBlock = factory?.deployedAtBlock;
+  const coreStartBlock = core?.deployedAtBlock;
+  const registryStartBlock = registry?.deployedAtBlock;
+  const configuration = report.configuration ?? {};
+  assertAddress(configuration.issuanceFeeRecipient, "configuration.issuanceFeeRecipient");
+  assertAddress(configuration.tradeFeeRecipient, "configuration.tradeFeeRecipient");
+  assertAddress(report.currentFeeRecipients?.issuanceFeeRecipient, "currentFeeRecipients.issuanceFeeRecipient");
+  assertAddress(report.currentFeeRecipients?.tradeFeeRecipient, "currentFeeRecipients.tradeFeeRecipient");
 
   if (
     !factory?.address ||
@@ -74,16 +77,14 @@ export function fromDeployment(report, networkOverride, allowUnverified = false)
   ) {
     throw new Error("deployment report does not contain COOK contract addresses/deployment blocks");
   }
-  if (!networkOverride) {
-    throw new Error("--network is required when using --deployment (for example: sepolia or bsc)");
-  }
+  assertAddress(registry.admin, "contracts.assetRegistry.admin");
 
   return {
     network: networkOverride,
     factory: factory.address,
     core: core.address,
     assetRegistry: registry.address,
-    poolManager: report.configuration?.poolManager ?? report.config?.poolManager,
+    poolManager: configuration.poolManager,
     factoryStartBlock,
     coreStartBlock,
     registryStartBlock,
@@ -91,32 +92,33 @@ export function fromDeployment(report, networkOverride, allowUnverified = false)
   };
 }
 
-export function normalizeConfig(raw) {
-  const common = raw.startBlock;
-  const factoryStartBlock = raw.factoryStartBlock ?? common;
-  return {
-    ...raw,
-    factoryStartBlock,
-    coreStartBlock: raw.coreStartBlock ?? common,
-    registryStartBlock: raw.registryStartBlock ?? common,
-    poolManagerStartBlock: raw.poolManagerStartBlock ?? factoryStartBlock
-  };
-}
-
 async function main() {
-  const configPath = readArgument("--config");
-  const deploymentPath = readArgument("--deployment");
-  if ((configPath ? 1 : 0) + (deploymentPath ? 1 : 0) !== 1) {
+  const { values: { config: configPath, deployment: deploymentPath, network, output } } = parseArgs({
+    options: {
+      config: { type: "string" },
+      deployment: { type: "string" },
+      network: { type: "string" },
+      output: { type: "string" }
+    }
+  });
+  if ((configPath !== undefined ? 1 : 0) + (deploymentPath !== undefined ? 1 : 0) !== 1
+    || configPath === "" || deploymentPath === "") {
     throw new Error("provide exactly one of --config <json> or --deployment <deployment.json>");
+  }
+  if (configPath && network !== undefined) {
+    throw new Error("--network is only supported with --deployment; set network in --config JSON");
+  }
+  if (output !== undefined && (!output || output.startsWith("--"))) {
+    throw new Error("--output requires a file path");
+  }
+  const outputPath = resolve(ROOT, output ?? "subgraph.yaml");
+  if (dirname(outputPath) !== ROOT) {
+    throw new Error(`--output must be a file in the subgraph root directory: ${ROOT}`);
   }
 
   const sourcePath = resolve(process.cwd(), configPath ?? deploymentPath);
   const raw = JSON.parse(await readFile(sourcePath, "utf8"));
-  const config = normalizeConfig(
-    deploymentPath
-      ? fromDeployment(raw, readArgument("--network"), process.argv.includes("--allow-unverified"))
-      : raw
-  );
+  const config = deploymentPath ? fromDeployment(raw, network) : raw;
 
   if (typeof config.network !== "string" || !/^[a-z0-9-]+$/.test(config.network)) {
     throw new Error("network must be a Graph network identifier such as sepolia or bsc");
@@ -137,8 +139,8 @@ async function main() {
   const unresolved = template.match(/{{[^}]+}}/g);
   if (unresolved) throw new Error(`unresolved manifest values: ${unresolved.join(", ")}`);
 
-  await writeFile(resolve(ROOT, "subgraph.yaml"), template);
-  console.log(`wrote ${resolve(ROOT, "subgraph.yaml")} for ${config.network}`);
+  await writeFile(outputPath, template);
+  console.log(`wrote ${outputPath} for ${config.network}`);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

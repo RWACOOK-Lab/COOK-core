@@ -118,13 +118,13 @@ contract SepoliaFullLifecycleTest is PosmTestSetup {
 
         uint256 platformPairedBefore = paired.balanceOf(PLATFORM);
         vm.prank(PLATFORM);
-        uint256 platformClaimed = core.claimPlatformIncome(address(token));
+        uint256 platformClaimed = core.claimPlatformTradeFees(address(token));
         assertGt(platformClaimed, 0);
         assertEq(paired.balanceOf(PLATFORM), platformPairedBefore + platformClaimed);
 
         uint256 platformNativeBefore = PLATFORM.balance;
         vm.prank(PLATFORM);
-        assertEq(factory.claimNativePlatformFees(), ISSUANCE_FEE);
+        assertEq(factory.claimIssuanceFees(), ISSUANCE_FEE);
         assertEq(PLATFORM.balance, platformNativeBefore + ISSUANCE_FEE);
 
         uint256 supplyBeforeBuyback = token.totalSupply();
@@ -187,14 +187,14 @@ contract SepoliaFullLifecycleTest is PosmTestSetup {
         sequence.deploy(
             abi.encodePacked(
                 type(CookCore).creationCode,
-                abi.encode(expectedFactory, address(manager), expectedExecutor, PLATFORM)
+                abi.encode(expectedFactory, address(manager), expectedExecutor)
             ),
             expectedCore
         );
         sequence.deploy(
             abi.encodePacked(
                 type(CookFactory).creationCode,
-                abi.encode(expectedCore, address(registry), ISSUANCE_FEE, PLATFORM)
+                abi.encode(expectedCore, address(registry), ISSUANCE_FEE, PLATFORM, PLATFORM)
             ),
             expectedFactory
         );

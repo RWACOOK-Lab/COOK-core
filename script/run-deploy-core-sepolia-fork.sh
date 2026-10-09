@@ -25,6 +25,9 @@ COOK_CORE_FORK_RUN_ID="$(date -u +%Y%m%dT%H%M%SZ)-$$"
 COOK_CORE_FORK_RUN_DIR="${COOK_REPOSITORY_ROOT}/deployments/core-fork-tests/${COOK_CORE_FORK_RUN_ID}"
 COOK_FORK_BLOCK="$(cast block-number --rpc-url "${SEPOLIA_RPC_URL}")"
 
+export NO_PROXY="127.0.0.1,localhost${NO_PROXY:+,${NO_PROXY}}"
+export no_proxy="127.0.0.1,localhost${no_proxy:+,${no_proxy}}"
+
 if cast chain-id --rpc-url "${COOK_FORK_RPC_URL}" >/dev/null 2>&1; then
     echo "Refusing to reuse an existing JSON-RPC service on ${COOK_FORK_RPC_URL}." >&2
     exit 1
@@ -33,8 +36,6 @@ fi
 mkdir -p "${COOK_CORE_FORK_RUN_DIR}"
 chmod 700 "${COOK_CORE_FORK_RUN_DIR}"
 
-export NO_PROXY="127.0.0.1,localhost${NO_PROXY:+,${NO_PROXY}}"
-export no_proxy="127.0.0.1,localhost${no_proxy:+,${no_proxy}}"
 export COOK_FORK_RPC_URL COOK_CORE_FORK_RUN_DIR
 export COOK_DEPLOYER_PRIVATE_KEY="${SEPOLIA_DEPLOYER_PRIVATE_KEY}"
 

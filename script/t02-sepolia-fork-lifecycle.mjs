@@ -59,16 +59,15 @@ if (!/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/?$/.test(localRpcUrl)) {
     throw new Error("T02_LOCAL_RPC_URL must point to localhost; refusing a public RPC");
 }
 
-const provider = new BufferedJsonRpcProvider(localRpcUrl, undefined, {
-    staticNetwork: true,
-    cacheTimeout: -1,
-    pollingInterval: 50
-});
+const provider = new BufferedJsonRpcProvider(
+    { rpcUrl: localRpcUrl, rpcUrlEnv: "T02_LOCAL_RPC_URL" },
+    { cacheTimeout: -1, pollingInterval: 50 }
+);
 const deployer = new Wallet(requiredEnv("SEPOLIA_DEPLOYER_PRIVATE_KEY"), provider);
 const deployerSender = new NonceManager(deployer);
 const roles = createRoles(provider);
 const evidence = {
-    schemaVersion: 2,
+    schemaVersion: 3,
     scenario: "T02 latest-Sepolia Anvil fork lifecycle",
     startedAt: new Date().toISOString(),
     fork: {},
@@ -81,6 +80,8 @@ const evidence = {
         stateView: STATE_VIEW,
         permit2: PERMIT2,
         nativeIssuanceFee: ISSUANCE_FEE,
+        issuanceFeeRecipient: roles.issuanceRecipient.address,
+        tradeFeeRecipient: roles.tradeRecipient.address,
         roleNativeFunding: ROLE_NATIVE_FUNDING,
         rolePairedFunding: ROLE_PAIRED_FUNDING,
         deployer: deployer.address,
@@ -123,7 +124,10 @@ function createRoles(rpcProvider) {
         "creatorB",
         "firstBuyerB",
         "devB",
-        "platform",
+        "issuanceRecipient",
+        "tradeRecipient",
+        "newIssuanceRecipient",
+        "newTradeRecipient",
         "buybackCaller",
         "buybackCallerB",
         "buybackCallerC",
@@ -430,9 +434,10 @@ async function latestDeadline(seconds = 3600) {
 
 async function advanceTimeAndMine(seconds) {
     const before = await provider.getBlock("latest");
-    await provider.send("evm_increaseTime", [seconds]);
+    await provider.send("evm_setNextBlockTimestamp", [before.timestamp + seconds]);
     await provider.send("evm_mine", []);
     const after = await provider.getBlock("latest");
+    await checkExact("explicit local time advance", after.timestamp, before.timestamp + seconds);
     return { before, after };
 }
 
@@ -774,7 +779,9 @@ async function snapshot(label, contracts) {
                   corePairedBalance: await paired.balanceOf(core.target),
                   executorPairedBalance: await paired.balanceOf(executor),
                   executorMemeBalance: await token.balanceOf(executor),
-                  nativePlatformFeesAccrued: await factory.nativePlatformFeesAccrued(),
+                  nativeIssuanceFeesAccrued: await factory.nativeIssuanceFeesAccrued(),
+                  issuanceFeeRecipient: await factory.issuanceFeeRecipient(),
+                  tradeFeeRecipient: await factory.tradeFeeRecipient(),
                   ...(lpTokenId !== undefined
                       ? {
                             lpTokenId,
@@ -836,8 +843,17 @@ async function main() {
     line(`FORK ${jsonValue(evidence.fork)}`);
     await checkpoint();
 
+    // Keep hourly reference models independent of RPC latency and wall-clock time.
+    const firstScenarioTimestamp = forkBlock.timestamp - (forkBlock.timestamp % 3600) + 3600;
+    await provider.send("anvil_setBlockTimestampInterval", [1]);
+    await provider.send("evm_setNextBlockTimestamp", [firstScenarioTimestamp]);
+    await provider.send("evm_mine", []);
+    evidence.configuration.blockTimestampInterval = 1;
+    evidence.configuration.firstScenarioTimestamp = firstScenarioTimestamp;
+
     await step(2, "Deploy libraries, mock assets, registry and COOK system");
     const rawConfig = {
+        schemaVersion: 2,
         network: "t02-sepolia-latest-anvil-fork",
         chainId: Number(SEPOLIA_CHAIN_ID),
         rpcUrlEnv: "T02_LOCAL_RPC_URL",
@@ -846,7 +862,8 @@ async function main() {
         poolManagerRuntimeHash: POOL_MANAGER_RUNTIME_HASH,
         deployTestAssets: true,
         nativeIssuanceFee: ISSUANCE_FEE.toString(),
-        platformBeneficiary: roles.platform.address,
+        issuanceFeeRecipient: roles.issuanceRecipient.address,
+        tradeFeeRecipient: roles.tradeRecipient.address,
         confirmations: 1,
         output: deploymentOutput
     };
@@ -1005,6 +1022,51 @@ async function main() {
     const poolId = await factory.poolIdOf(predictedToken);
     line(`MARKET token=${predictedToken} poolId=${poolId} createTx=${createReceipt.hash}`);
 
+    await checkExact("initial issuance fee recipient", await factory.issuanceFeeRecipient(), roles.issuanceRecipient.address);
+    await checkExact("initial trade fee recipient", await factory.tradeFeeRecipient(), roles.tradeRecipient.address);
+    await checkCondition("issuance and trade recipients are independent", roles.issuanceRecipient.address !== roles.tradeRecipient.address);
+    await checkExact("market A accrues issuance fee before recipient transfer", await factory.nativeIssuanceFeesAccrued(), ISSUANCE_FEE);
+    await expectFailure(
+        "trade recipient cannot change issuance recipient",
+        "tradeRecipient",
+        "Unauthorized",
+        () => factory.connect(roles.tradeRecipient).setIssuanceFeeRecipient.staticCall(roles.observer.address),
+        factory.interface
+    );
+    await expectFailure(
+        "issuance recipient cannot set zero recipient",
+        "issuanceRecipient",
+        "InvalidFeeRecipient",
+        () => factory.connect(roles.issuanceRecipient).setIssuanceFeeRecipient.staticCall("0x0000000000000000000000000000000000000000"),
+        factory.interface
+    );
+    const issuanceTransferReceipt = await recordTransaction(
+        "issuance recipient transfers its role with accrued fees",
+        "issuanceRecipient",
+        factory.connect(roles.issuanceRecipient).setIssuanceFeeRecipient(roles.newIssuanceRecipient.address, { gasLimit: 100_000n }),
+        decoders
+    );
+    const issuanceTransferEvent = findEvent(issuanceTransferReceipt, factory.interface, "IssuanceFeeRecipientChanged");
+    await checkExact("issuance transfer records old recipient", issuanceTransferEvent.args.previousRecipient, roles.issuanceRecipient.address);
+    await checkExact("issuance transfer records new recipient", issuanceTransferEvent.args.newRecipient, roles.newIssuanceRecipient.address);
+    await checkExact("issuance recipient changes immediately", await factory.issuanceFeeRecipient(), roles.newIssuanceRecipient.address);
+    await checkExact("issuance transfer leaves trade recipient unchanged", await factory.tradeFeeRecipient(), roles.tradeRecipient.address);
+    await checkExact("issuance transfer preserves historical fees", await factory.nativeIssuanceFeesAccrued(), ISSUANCE_FEE);
+    await expectFailure(
+        "old issuance recipient cannot transfer again",
+        "issuanceRecipient",
+        "Unauthorized",
+        () => factory.connect(roles.issuanceRecipient).setIssuanceFeeRecipient.staticCall(roles.observer.address),
+        factory.interface
+    );
+    await expectFailure(
+        "old issuance recipient cannot claim accrued fees",
+        "issuanceRecipient",
+        "Unauthorized",
+        () => factory.connect(roles.issuanceRecipient).claimIssuanceFees.staticCall(),
+        factory.interface
+    );
+
     const paramsB = baseMarketParams(paired.target, {
         name: "COOK T02 Isolation Market B",
         symbol: "COOKT02B",
@@ -1160,6 +1222,8 @@ async function main() {
         decoders
     });
 
+    const historicalPlatformA = (await core.accounting(predictedToken)).platformClaimable;
+    await checkCondition("market A has historical platform trade fees before transfer", historicalPlatformA > 0n, { historicalPlatformA });
     for (const roleName of ["creatorB", "firstBuyerB"]) {
         await recordTransaction(
             `approve paired for executor market B (${roleName})`,
@@ -1177,6 +1241,46 @@ async function main() {
         amount: parseEther("5"),
         decoders
     });
+    const historicalPlatformB = (await core.accounting(predictedTokenB)).platformClaimable;
+    await checkCondition("market B has historical platform trade fees before transfer", historicalPlatformB > 0n, { historicalPlatformB });
+    await expectFailure(
+        "issuance recipient cannot change trade recipient",
+        "newIssuanceRecipient",
+        "Unauthorized",
+        () => factory.connect(roles.newIssuanceRecipient).setTradeFeeRecipient.staticCall(roles.observer.address),
+        factory.interface
+    );
+    await expectFailure(
+        "trade recipient cannot set zero recipient",
+        "tradeRecipient",
+        "InvalidFeeRecipient",
+        () => factory.connect(roles.tradeRecipient).setTradeFeeRecipient.staticCall("0x0000000000000000000000000000000000000000"),
+        factory.interface
+    );
+    const tradeTransferReceipt = await recordTransaction(
+        "trade recipient transfers all markets and historical fees",
+        "tradeRecipient",
+        factory.connect(roles.tradeRecipient).setTradeFeeRecipient(roles.newTradeRecipient.address, { gasLimit: 100_000n }),
+        decoders
+    );
+    const tradeTransferEvent = findEvent(tradeTransferReceipt, factory.interface, "TradeFeeRecipientChanged");
+    await checkExact("trade transfer records old recipient", tradeTransferEvent.args.previousRecipient, roles.tradeRecipient.address);
+    await checkExact("trade transfer records new recipient", tradeTransferEvent.args.newRecipient, roles.newTradeRecipient.address);
+    await checkExact("trade recipient changes immediately", await factory.tradeFeeRecipient(), roles.newTradeRecipient.address);
+    await checkExact("trade transfer leaves issuance recipient unchanged", await factory.issuanceFeeRecipient(), roles.newIssuanceRecipient.address);
+    await checkExact("trade transfer preserves historical market A fees", (await core.accounting(predictedToken)).platformClaimable, historicalPlatformA);
+    await checkExact("trade transfer preserves historical market B fees", (await core.accounting(predictedTokenB)).platformClaimable, historicalPlatformB);
+    await expectFailure(
+        "old trade recipient cannot transfer again",
+        "tradeRecipient",
+        "Unauthorized",
+        () => factory.connect(roles.tradeRecipient).setTradeFeeRecipient.staticCall(roles.observer.address),
+        factory.interface
+    );
+    await factory.connect(roles.newIssuanceRecipient).setIssuanceFeeRecipient.staticCall(roles.observer.address);
+    await factory.connect(roles.newTradeRecipient).setTradeFeeRecipient.staticCall(roles.observer.address);
+    await checkCondition("both new recipients own further transfer permission", true);
+
     const marketBCreatorBuy = await executeSwap({
         label: "market B creator ordinary buy",
         roleName: "creatorB",
@@ -1416,7 +1520,15 @@ async function main() {
     const eligibleSupplyBeforeHalfTransfer = await token.eligibleSupply();
     const dividendIndexBeforeHalfTransfer = await token.dividendIndex();
     const numeratorRemainderBeforeHalfTransfer = await token.holderNumeratorRemainder();
-    const lateEntryAmount = (await token.balanceOf(roles.holder.address)) / 2n;
+    const holderBalanceBeforeHalfTransfer = await token.balanceOf(roles.holder.address);
+    const [holderCheckpointBeforeHalfTransfer, holderClaimableBeforeHalfTransfer, holderRemainderBeforeHalfTransfer] =
+        await token.holderState(roles.holder.address);
+    const [, lateEntrantClaimableBeforeHalfTransfer, lateEntrantRemainderBeforeHalfTransfer] =
+        await token.holderState(roles.holderE.address);
+    await checkExact("late entrant starts without MEME", await token.balanceOf(roles.holderE.address), 0n);
+    await checkExact("late entrant starts without stored dividends", lateEntrantClaimableBeforeHalfTransfer, 0n);
+    await checkExact("late entrant starts without personal dividend remainder", lateEntrantRemainderBeforeHalfTransfer, 0n);
+    const lateEntryAmount = holderBalanceBeforeHalfTransfer / 2n;
     const halfTransferReceipt = await recordTransaction(
         "half-window holder transfers MEME to late entrant holder E",
         "holder",
@@ -1433,10 +1545,11 @@ async function main() {
         independentlyVestedAtTransfer * HOLDER_INDEX_SCALE
         + numeratorRemainderBeforeHalfTransfer;
     const expectedHalfIndexDelta = halfScaled / eligibleSupplyBeforeHalfTransfer;
+    const expectedHalfIndex = dividendIndexBeforeHalfTransfer + expectedHalfIndexDelta;
     await checkExact(
         "first holder window half-release index advancement",
         await token.dividendIndex(),
-        dividendIndexBeforeHalfTransfer + expectedHalfIndexDelta,
+        expectedHalfIndex,
         {
             firstWindowHolderBudget,
             firstElapsed,
@@ -1444,6 +1557,25 @@ async function main() {
             eligibleSupplyBeforeHalfTransfer
         }
     );
+    const holderScaledAtHalfTransfer =
+        holderBalanceBeforeHalfTransfer * (expectedHalfIndex - holderCheckpointBeforeHalfTransfer)
+        + holderRemainderBeforeHalfTransfer;
+    const [holderCheckpointAfterHalfTransfer, holderClaimableAfterHalfTransfer, holderRemainderAfterHalfTransfer] =
+        await token.holderState(roles.holder.address);
+    await checkExact("transferring holder checkpoints the half-window index", holderCheckpointAfterHalfTransfer, expectedHalfIndex);
+    await checkExact(
+        "transferring holder preserves dividends earned before transfer",
+        holderClaimableAfterHalfTransfer,
+        holderClaimableBeforeHalfTransfer + holderScaledAtHalfTransfer / HOLDER_INDEX_SCALE
+    );
+    await checkExact(
+        "transferring holder preserves personal dividend remainder",
+        holderRemainderAfterHalfTransfer,
+        holderScaledAtHalfTransfer % HOLDER_INDEX_SCALE
+    );
+    const [lateEntrantCheckpointAfterHalfTransfer] = await token.holderState(roles.holderE.address);
+    await checkExact("late entrant checkpoints the half-window index", lateEntrantCheckpointAfterHalfTransfer, expectedHalfIndex);
+    await checkExact("late entrant receives no dividends earned before entry", await token.pendingDividends(roles.holderE.address), 0n);
     const fullTarget = releaseBucketStart + 7_201;
     const fullStart = await provider.getBlock("latest");
     const { after: timeAfter } = await advanceTimeAndMine(
@@ -2070,51 +2202,72 @@ async function main() {
     const platformBExpected = (await core.accounting(predictedTokenB)).platformClaimable;
     await checkExact("market A platform entitlement follows cumulative trade fees", platformAExpected, finalExpectedTradeA.platform);
     await checkExact("market B platform entitlement follows cumulative trade fees", platformBExpected, expectedTradeB.platform);
-    const platformPairedBefore = await paired.balanceOf(roles.platform.address);
-    await recordTransaction(
+    const platformPairedBefore = await paired.balanceOf(roles.newTradeRecipient.address);
+    const oldTradePairedBefore = await paired.balanceOf(roles.tradeRecipient.address);
+    const issuancePairedBefore = await paired.balanceOf(roles.newIssuanceRecipient.address);
+    await checkCondition("post-transfer trading adds new platform fees to market A", platformAExpected > historicalPlatformA, { platformAExpected, historicalPlatformA });
+    await checkCondition("post-transfer trading adds new platform fees to market B", platformBExpected > historicalPlatformB, { platformBExpected, historicalPlatformB });
+    const platformAClaimReceipt = await recordTransaction(
         "keeper triggers market A platform claim",
         "buybackCaller",
-        core.connect(roles.buybackCaller).claimPlatformIncome(predictedToken, { gasLimit: 500_000n }),
+        core.connect(roles.buybackCaller).claimPlatformTradeFees(predictedToken, { gasLimit: 500_000n }),
         decoders
     );
-    await recordTransaction(
+    const platformBClaimReceipt = await recordTransaction(
         "keeper triggers market B platform claim",
         "buybackCallerB",
-        core.connect(roles.buybackCallerB).claimPlatformIncome(predictedTokenB, { gasLimit: 500_000n }),
+        core.connect(roles.buybackCallerB).claimPlatformTradeFees(predictedTokenB, { gasLimit: 500_000n }),
         decoders
     );
+    for (const [label, receipt, expectedAmount] of [
+        ["market A", platformAClaimReceipt, platformAExpected],
+        ["market B", platformBClaimReceipt, platformBExpected]
+    ]) {
+        const event = findEvent(receipt, core.interface, "PairedIncomeClaimed");
+        await checkExact(`${label} platform claim event records new trade recipient`, event.args.beneficiary, roles.newTradeRecipient.address);
+        await checkExact(`${label} platform claim event amount`, event.args.amount, expectedAmount);
+    }
     await checkExact(
-        "platform paired balance receives both markets exactly",
-        (await paired.balanceOf(roles.platform.address)) - platformPairedBefore,
+        "new trade recipient receives historical and subsequent fees from both markets exactly",
+        (await paired.balanceOf(roles.newTradeRecipient.address)) - platformPairedBefore,
         platformAExpected + platformBExpected
     );
-    const nativeAccruedBefore = await factory.nativePlatformFeesAccrued();
+    await checkExact("old trade recipient receives none of either market fees", await paired.balanceOf(roles.tradeRecipient.address), oldTradePairedBefore);
+    await checkExact("issuance recipient receives no platform trade fees", await paired.balanceOf(roles.newIssuanceRecipient.address), issuancePairedBefore);
+    const nativeAccruedBefore = await factory.nativeIssuanceFeesAccrued();
     await checkExact(
         "two market creations accrue exactly two native issuance fees",
         nativeAccruedBefore,
         ISSUANCE_FEE * 2n
     );
     await expectFailure(
-        "unrelated observer cannot claim native platform fees",
+        "unrelated observer cannot claim issuance fees",
         "observer",
         "Unauthorized",
-        () => factory.connect(roles.observer).claimNativePlatformFees.staticCall(),
+        () => factory.connect(roles.observer).claimIssuanceFees.staticCall(),
         factory.interface
     );
-    const platformNativeBefore = await provider.getBalance(roles.platform.address);
+    const issuanceNativeBefore = await provider.getBalance(roles.newIssuanceRecipient.address);
+    const tradeNativeBefore = await provider.getBalance(roles.newTradeRecipient.address);
+    const oldIssuanceNativeBefore = await provider.getBalance(roles.issuanceRecipient.address);
     const nativeClaimReceipt = await recordTransaction(
-        "platform claims native issuance fees",
-        "platform",
-        factory.connect(roles.platform).claimNativePlatformFees({ gasLimit: 300_000n }),
+        "new issuance recipient claims historical and subsequent issuance fees",
+        "newIssuanceRecipient",
+        factory.connect(roles.newIssuanceRecipient).claimIssuanceFees({ gasLimit: 300_000n }),
         decoders
     );
     await checkExact(
-        "platform native balance delta plus gas equals accrued fees",
-        (await provider.getBalance(roles.platform.address)) - platformNativeBefore
+        "new issuance recipient balance delta plus gas equals historical and subsequent fees",
+        (await provider.getBalance(roles.newIssuanceRecipient.address)) - issuanceNativeBefore
             + nativeClaimReceipt.gasUsed * nativeClaimReceipt.gasPrice,
         nativeAccruedBefore
     );
-    await checkExact("native platform fees cleared", await factory.nativePlatformFeesAccrued(), 0n);
+    const issuanceClaimEvent = findEvent(nativeClaimReceipt, factory.interface, "IssuanceFeesClaimed");
+    await checkExact("issuance claim event records actual new recipient", issuanceClaimEvent.args.beneficiary, roles.newIssuanceRecipient.address);
+    await checkExact("issuance claim event amount", issuanceClaimEvent.args.amount, nativeAccruedBefore);
+    await checkExact("old issuance recipient receives none of historical or subsequent fees", await provider.getBalance(roles.issuanceRecipient.address), oldIssuanceNativeBefore);
+    await checkExact("trade recipient receives no native issuance fees", await provider.getBalance(roles.newTradeRecipient.address), tradeNativeBefore);
+    await checkExact("native issuance fees cleared", await factory.nativeIssuanceFeesAccrued(), 0n);
 
     const finalHolderClaims = await claimAllHolders({
         label: "final trade-income release window",
@@ -2198,8 +2351,8 @@ async function main() {
         throw new Error("swap executor retained assets");
     }
     await checkExact("swap executor retains no market B MEME", await tokenB.balanceOf(executor), 0n);
-    if (finalState.nativePlatformFeesAccrued !== 0n) {
-        throw new Error("native platform fees were not fully claimed");
+    if (finalState.nativeIssuanceFeesAccrued !== 0n) {
+        throw new Error("native issuance fees were not fully claimed");
     }
     await checkExact("market A platform ledger cleared", (await core.accounting(predictedToken)).platformClaimable, 0n);
     await checkExact("market B platform ledger cleared", (await core.accounting(predictedTokenB)).platformClaimable, 0n);
@@ -2231,6 +2384,14 @@ async function main() {
             final: finalHolderClaims
         },
         buybacks,
+        feeRecipients: {
+            issuance: await factory.issuanceFeeRecipient(),
+            trade: await factory.tradeFeeRecipient(),
+            historicalPlatformA,
+            historicalPlatformB,
+            oldRecipientPermissionsRevoked: true,
+            independentTransferAndClaimsVerified: true
+        },
         supplyBeforeBuybacks,
         supplyAfterBuybacks,
         totalBurned,
@@ -2243,7 +2404,7 @@ async function main() {
     await checkpoint();
 }
 
-main().catch(async (error) => {
+await main().catch(async (error) => {
     evidence.result = {
         status: "failed",
         completedAt: new Date().toISOString(),
@@ -2253,4 +2414,4 @@ main().catch(async (error) => {
     await checkpoint();
     console.error(error.stack ?? error.message);
     process.exitCode = 1;
-});
+}).finally(() => provider.destroy());

@@ -1,14 +1,16 @@
 import { Address, BigInt, dataSource, ethereum, store } from "@graphprotocol/graph-ts";
 import {
   MarketCreated,
-  NativePlatformFeesClaimed,
+  IssuanceFeesClaimed,
+  IssuanceFeeRecipientChanged,
+  TradeFeeRecipientChanged,
   CookFactory
 } from "../generated/CookFactory/CookFactory";
 import { CookCore } from "../generated/CookFactory/CookCore";
 import { CookToken as CookTokenContract } from "../generated/CookFactory/CookToken";
 import { ERC20 } from "../generated/CookFactory/ERC20";
 import { CookToken as CookTokenTemplate } from "../generated/templates";
-import { Holder, Market, NativeFeeClaim, PendingMarket, Pool, Protocol } from "../generated/schema";
+import { FeeRecipientChange, Market, IssuanceFeeClaim, PendingMarket, Pool, Protocol } from "../generated/schema";
 import {
   contractInitialFdv,
   decimalExponent,
@@ -20,6 +22,7 @@ import {
   sqrtPriceX96ToPairedPrice
 } from "./common";
 import { ZERO_BI } from "./constants";
+import { getOrCreateHolder } from "./holders";
 
 export function handleMarketCreated(event: MarketCreated): void {
   const pending = PendingMarket.load(event.params.poolId);
@@ -162,19 +165,8 @@ export function handleMarketCreated(event: MarketCreated): void {
 
   const poolManager = Address.fromBytes(protocol.poolManager);
   if (!poolManager.equals(Address.zero())) {
-    const holder = new Holder(market.id.concat(poolManager));
-    holder.market = market.id;
-    holder.account = poolManager;
+    const holder = getOrCreateHolder(market, poolManager, event);
     holder.balance = market.pooledMeme;
-    holder.isExcluded = true;
-    holder.transferCount = ZERO_BI;
-    holder.cumulativeReceived = ZERO_BI;
-    holder.cumulativeSent = ZERO_BI;
-    holder.cumulativeDividendsClaimed = ZERO_BI;
-    holder.firstSeenBlock = event.block.number;
-    holder.firstSeenTimestamp = event.block.timestamp;
-    holder.lastUpdatedBlock = event.block.number;
-    holder.lastUpdatedTimestamp = event.block.timestamp;
     holder.save();
   }
   refreshMarketState(market, event);
@@ -203,30 +195,30 @@ function refreshProtocolConfig(protocol: Protocol, factoryAddress: Address): voi
     if (!poolManagerCall.reverted) protocol.poolManager = poolManagerCall.value;
     const swapExecutorCall = core.try_swapExecutor();
     if (!swapExecutorCall.reverted) protocol.swapExecutor = swapExecutorCall.value;
-    const platformBeneficiaryCall = core.try_platformBeneficiary();
-    if (!platformBeneficiaryCall.reverted) {
-      protocol.platformBeneficiary = platformBeneficiaryCall.value;
-    }
   }
   const registryCall = factory.try_assetRegistry();
   if (!registryCall.reverted) protocol.assetRegistry = registryCall.value;
+  const issuanceRecipientCall = factory.try_issuanceFeeRecipient();
+  if (!issuanceRecipientCall.reverted) protocol.issuanceFeeRecipient = issuanceRecipientCall.value;
+  const tradeRecipientCall = factory.try_tradeFeeRecipient();
+  if (!tradeRecipientCall.reverted) protocol.tradeFeeRecipient = tradeRecipientCall.value;
   const issuanceFeeCall = factory.try_nativeIssuanceFee();
   if (!issuanceFeeCall.reverted) protocol.nativeIssuanceFee = issuanceFeeCall.value;
-  const nativeFeesCall = factory.try_nativePlatformFeesAccrued();
-  if (!nativeFeesCall.reverted) protocol.nativePlatformFeesAccrued = nativeFeesCall.value;
+  const nativeFeesCall = factory.try_nativeIssuanceFeesAccrued();
+  if (!nativeFeesCall.reverted) protocol.nativeIssuanceFeesAccrued = nativeFeesCall.value;
 }
 
-export function handleNativePlatformFeesClaimed(event: NativePlatformFeesClaimed): void {
+export function handleIssuanceFeesClaimed(event: IssuanceFeesClaimed): void {
   const protocol = getOrCreateProtocol(event);
   protocol.factory = event.address;
-  const accrued = CookFactory.bind(event.address).try_nativePlatformFeesAccrued();
-  if (!accrued.reverted) protocol.nativePlatformFeesAccrued = accrued.value;
-  protocol.cumulativeNativeFeesClaimed = protocol.cumulativeNativeFeesClaimed.plus(
+  const accrued = CookFactory.bind(event.address).try_nativeIssuanceFeesAccrued();
+  if (!accrued.reverted) protocol.nativeIssuanceFeesAccrued = accrued.value;
+  protocol.cumulativeIssuanceFeesClaimed = protocol.cumulativeIssuanceFeesClaimed.plus(
     event.params.amount
   );
   protocol.save();
 
-  const claim = new NativeFeeClaim(eventId(event));
+  const claim = new IssuanceFeeClaim(eventId(event));
   claim.beneficiary = event.params.beneficiary;
   claim.amount = event.params.amount;
   claim.transactionHash = event.transaction.hash;
@@ -234,4 +226,38 @@ export function handleNativePlatformFeesClaimed(event: NativePlatformFeesClaimed
   claim.blockNumber = event.block.number;
   claim.timestamp = event.block.timestamp;
   claim.save();
+}
+
+export function handleIssuanceFeeRecipientChanged(event: IssuanceFeeRecipientChanged): void {
+  const protocol = getOrCreateProtocol(event);
+  protocol.factory = event.address;
+  protocol.issuanceFeeRecipient = event.params.newRecipient;
+  protocol.save();
+  recordFeeRecipientChange(event, "ISSUANCE", event.params.previousRecipient, event.params.newRecipient);
+}
+
+export function handleTradeFeeRecipientChanged(event: TradeFeeRecipientChanged): void {
+  const protocol = getOrCreateProtocol(event);
+  protocol.factory = event.address;
+  protocol.tradeFeeRecipient = event.params.newRecipient;
+  protocol.save();
+  recordFeeRecipientChange(event, "TRADE", event.params.previousRecipient, event.params.newRecipient);
+}
+
+function recordFeeRecipientChange(
+  event: ethereum.Event,
+  feeType: string,
+  previousRecipient: Address,
+  newRecipient: Address
+): void {
+  const change = new FeeRecipientChange(eventId(event));
+  change.protocol = getOrCreateProtocol(event).id;
+  change.feeType = feeType;
+  change.previousRecipient = previousRecipient;
+  change.newRecipient = newRecipient;
+  change.transactionHash = event.transaction.hash;
+  change.logIndex = event.logIndex;
+  change.blockNumber = event.block.number;
+  change.timestamp = event.block.timestamp;
+  change.save();
 }

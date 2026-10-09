@@ -1,14 +1,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { Interface, MaxUint256 } from "ethers";
 
 import {
     findSequenceSalt,
     linkArtifactBytecode,
+    loadOrCreateState,
     normalizeConfig,
     plannedSystemAddresses,
     preflightNetwork,
+    validateAssetRegistryAdmin,
     validateDeploymentRecord,
-    validateRecoverableSequenceDeployer
+    validateRecoverableSequenceDeployer,
+    verifySystem
 } from "./deploy-cook.mjs";
 
 const ADDRESS_ONE = "0x0000000000000000000000000000000000000001";
@@ -18,6 +25,7 @@ const HASH_ONE = `0x${"11".repeat(32)}`;
 test("normalizes a generic BSC deployment without hard-coded network assumptions", () => {
     const config = normalizeConfig(
         {
+            schemaVersion: 2,
             network: "bsc",
             chainId: 56,
             rpcUrlEnv: "BSC_RPC_URL",
@@ -26,7 +34,8 @@ test("normalizes a generic BSC deployment without hard-coded network assumptions
             poolManagerRuntimeHash: HASH_ONE,
             assetRegistry: ADDRESS_TWO,
             nativeIssuanceFee: "1000000000000000",
-            platformBeneficiary: ADDRESS_TWO,
+            issuanceFeeRecipient: ADDRESS_TWO,
+            tradeFeeRecipient: ADDRESS_ONE,
             confirmations: 3,
             output: "deployments/bsc.json"
         },
@@ -46,6 +55,7 @@ test("normalizes a generic BSC deployment without hard-coded network assumptions
 test("supports an explicitly marked test-asset deployment", () => {
     const config = normalizeConfig(
         {
+            schemaVersion: 2,
             network: "sepolia-t02",
             chainId: 11_155_111,
             rpcUrlEnv: "SEPOLIA_RPC_URL",
@@ -54,7 +64,8 @@ test("supports an explicitly marked test-asset deployment", () => {
             poolManagerRuntimeHash: HASH_ONE,
             deployTestAssets: true,
             nativeIssuanceFee: "0",
-            platformBeneficiary: ADDRESS_TWO,
+            issuanceFeeRecipient: ADDRESS_TWO,
+            tradeFeeRecipient: ADDRESS_ONE,
             confirmations: 1,
             output: "deployments/sepolia-t02.json"
         },
@@ -72,6 +83,7 @@ test("supports an explicitly marked test-asset deployment", () => {
 test("supports deploying the production asset registry with the core system", () => {
     const config = normalizeConfig(
         {
+            schemaVersion: 2,
             network: "sepolia",
             chainId: 11_155_111,
             rpcUrlEnv: "SEPOLIA_RPC_URL",
@@ -80,7 +92,8 @@ test("supports deploying the production asset registry with the core system", ()
             poolManagerRuntimeHash: HASH_ONE,
             deployAssetRegistry: true,
             nativeIssuanceFee: "0",
-            platformBeneficiary: ADDRESS_TWO,
+            issuanceFeeRecipient: ADDRESS_TWO,
+            tradeFeeRecipient: ADDRESS_ONE,
             confirmations: 1,
             output: "deployments/sepolia.json"
         },
@@ -100,6 +113,7 @@ test("rejects numeric issuance fees before JSON precision can be lost", () => {
         () =>
             normalizeConfig(
                 {
+                    schemaVersion: 2,
                     network: "bsc",
                     chainId: 56,
                     rpcUrlEnv: "BSC_RPC_URL",
@@ -108,7 +122,8 @@ test("rejects numeric issuance fees before JSON precision can be lost", () => {
                     poolManagerRuntimeHash: HASH_ONE,
                     assetRegistry: ADDRESS_TWO,
                     nativeIssuanceFee: 9_007_199_254_740_993,
-                    platformBeneficiary: ADDRESS_TWO,
+                    issuanceFeeRecipient: ADDRESS_TWO,
+                    tradeFeeRecipient: ADDRESS_ONE,
                     confirmations: 3,
                     output: "deployments/bsc.json"
                 },
@@ -126,6 +141,7 @@ test("rejects chain IDs that cannot be represented safely by JSON numbers", () =
         () =>
             normalizeConfig(
                 {
+                    schemaVersion: 2,
                     network: "custom",
                     chainId: Number.MAX_SAFE_INTEGER + 1,
                     rpcUrlEnv: "CUSTOM_RPC_URL",
@@ -134,7 +150,8 @@ test("rejects chain IDs that cannot be represented safely by JSON numbers", () =
                     poolManagerRuntimeHash: HASH_ONE,
                     assetRegistry: ADDRESS_TWO,
                     nativeIssuanceFee: "0",
-                    platformBeneficiary: ADDRESS_TWO,
+                    issuanceFeeRecipient: ADDRESS_TWO,
+                    tradeFeeRecipient: ADDRESS_ONE,
                     confirmations: 1,
                     output: "deployments/custom.json"
                 },
@@ -152,6 +169,7 @@ test("fails before broadcast when secrets or registry selection are missing", ()
         () =>
             normalizeConfig(
                 {
+                    schemaVersion: 2,
                     network: "custom",
                     chainId: 123,
                     rpcUrlEnv: "CUSTOM_RPC_URL",
@@ -159,7 +177,8 @@ test("fails before broadcast when secrets or registry selection are missing", ()
                     poolManager: ADDRESS_ONE,
                     poolManagerRuntimeHash: HASH_ONE,
                     nativeIssuanceFee: "0",
-                    platformBeneficiary: ADDRESS_TWO,
+                    issuanceFeeRecipient: ADDRESS_TWO,
+                    tradeFeeRecipient: ADDRESS_ONE,
                     output: "deployments/custom.json"
                 },
                 { CUSTOM_RPC_URL: "https://rpc.example.invalid" }
@@ -171,6 +190,7 @@ test("fails before broadcast when secrets or registry selection are missing", ()
         () =>
             normalizeConfig(
                 {
+                    schemaVersion: 2,
                     network: "custom",
                     chainId: 123,
                     rpcUrlEnv: "CUSTOM_RPC_URL",
@@ -179,7 +199,8 @@ test("fails before broadcast when secrets or registry selection are missing", ()
                     poolManagerRuntimeHash: HASH_ONE,
                     assetRegistry: ADDRESS_TWO,
                     nativeIssuanceFee: "0",
-                    platformBeneficiary: ADDRESS_TWO,
+                    issuanceFeeRecipient: ADDRESS_TWO,
+                    tradeFeeRecipient: ADDRESS_ONE,
                     output: "../TODO.md"
                 },
                 {
@@ -332,4 +353,152 @@ test("only recovers an untracked sequence deployer owned by the configured accou
             ),
         /already at step 1/
     );
+});
+
+const CURRENT_CONFIG = {
+    schemaVersion: 2,
+    network: "test",
+    chainId: 31337,
+    rpcUrlEnv: "TEST_RPC_URL",
+    privateKeyEnv: "TEST_PRIVATE_KEY",
+    poolManager: ADDRESS_ONE,
+    poolManagerRuntimeHash: HASH_ONE,
+    assetRegistry: ADDRESS_TWO,
+    nativeIssuanceFee: "0",
+    issuanceFeeRecipient: ADDRESS_ONE,
+    tradeFeeRecipient: ADDRESS_TWO,
+    output: "deployments/test.json"
+};
+const TEST_ENVIRONMENT = {
+    TEST_RPC_URL: "http://localhost:8545",
+    TEST_PRIVATE_KEY: `0x${"22".repeat(32)}`
+};
+
+test("rejects overflowing issuance fees before deployment and permits the uint256 boundary", () => {
+    assert.equal(
+        normalizeConfig({ ...CURRENT_CONFIG, nativeIssuanceFee: MaxUint256.toString() }, TEST_ENVIRONMENT).nativeIssuanceFee,
+        MaxUint256
+    );
+    assert.throws(
+        () => normalizeConfig({ ...CURRENT_CONFIG, nativeIssuanceFee: (MaxUint256 + 1n).toString() }, TEST_ENVIRONMENT),
+        /nativeIssuanceFee must fit uint256/
+    );
+});
+
+test("verifies the initial registry admin and permits nonzero transfers after completion", () => {
+    assert.equal(validateAssetRegistryAdmin(ADDRESS_ONE, ADDRESS_ONE, "in-progress"), ADDRESS_ONE);
+    assert.throws(
+        () => validateAssetRegistryAdmin(ADDRESS_TWO, ADDRESS_ONE, "in-progress"),
+        /assetRegistry.admin: expected/
+    );
+    assert.equal(validateAssetRegistryAdmin(ADDRESS_TWO, ADDRESS_ONE, "complete"), ADDRESS_TWO);
+    for (const status of ["in-progress", "complete"]) {
+        assert.throws(
+            () => validateAssetRegistryAdmin("0x0000000000000000000000000000000000000000", ADDRESS_ONE, status),
+            /assetRegistry.admin cannot be the zero address/
+        );
+    }
+});
+
+test("requires the current config schema and two nonzero recipients", () => {
+    assert.throws(
+        () => normalizeConfig({ ...CURRENT_CONFIG, schemaVersion: 1 }, TEST_ENVIRONMENT),
+        /deployment config schemaVersion must be 2/
+    );
+    for (const field of ["issuanceFeeRecipient", "tradeFeeRecipient"]) {
+        assert.throws(
+            () => normalizeConfig({ ...CURRENT_CONFIG, [field]: "0x0000000000000000000000000000000000000000" }, TEST_ENVIRONMENT),
+            new RegExp(`${field} cannot be the zero address`)
+        );
+        const missing = { ...CURRENT_CONFIG };
+        delete missing[field];
+        assert.throws(() => normalizeConfig(missing, TEST_ENVIRONMENT), new RegExp(`${field} must be a valid address`));
+    }
+    assert.throws(
+        () => normalizeConfig({ ...CURRENT_CONFIG, platformBeneficiary: ADDRESS_ONE }, TEST_ENVIRONMENT),
+        /configure issuanceFeeRecipient and tradeFeeRecipient independently/
+    );
+    const shared = normalizeConfig({ ...CURRENT_CONFIG, tradeFeeRecipient: ADDRESS_ONE }, TEST_ENVIRONMENT);
+    assert.equal(shared.issuanceFeeRecipient, shared.tradeFeeRecipient);
+});
+
+test("rejects obsolete checkpoints and binds new checkpoints to both recipients", async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), "cook-fee-checkpoint-"));
+    const output = path.join(directory, "checkpoint.json");
+    const config = { ...normalizeConfig(CURRENT_CONFIG, TEST_ENVIRONMENT), output };
+    try {
+        await writeFile(output, JSON.stringify({ schemaVersion: 2 }));
+        await assert.rejects(() => loadOrCreateState(config, ADDRESS_ONE), /uses schema 2; expected 3/);
+        await rm(output);
+        const { state } = await loadOrCreateState(config, ADDRESS_ONE);
+        assert.equal(state.schemaVersion, 3);
+        assert.equal(state.config.issuanceFeeRecipient, ADDRESS_ONE);
+        assert.equal(state.config.tradeFeeRecipient, ADDRESS_TWO);
+        state.status = "complete";
+        await writeFile(output, JSON.stringify(state));
+        const resumed = await loadOrCreateState(config, ADDRESS_ONE);
+        assert.equal(resumed.state.configFingerprint, state.configFingerprint);
+        await assert.rejects(
+            () => loadOrCreateState({ ...config, issuanceFeeRecipient: ADDRESS_TWO }, ADDRESS_ONE),
+            /belongs to different configuration/
+        );
+        await assert.rejects(
+            () => loadOrCreateState({ ...config, tradeFeeRecipient: ADDRESS_ONE }, ADDRESS_ONE),
+            /belongs to different configuration/
+        );
+    } finally {
+        await rm(directory, { recursive: true, force: true });
+    }
+});
+
+test("completed deployments accept rotated recipients while retaining binding and nonzero checks", async () => {
+    const config = normalizeConfig(CURRENT_CONFIG, TEST_ENVIRONMENT);
+    const addresses = {
+        executor: ADDRESS_ONE,
+        core: "0x2D37d0be25eB64f32fEcABcc02c3029ca680efcc",
+        factory: ADDRESS_TWO
+    };
+    const artifacts = {
+        executor: { abi: ["function core() view returns (address)", "function poolManager() view returns (address)"] },
+        core: { abi: ["function factory() view returns (address)", "function swapExecutor() view returns (address)", "function poolManager() view returns (address)"] },
+        factory: { abi: ["function core() view returns (address)", "function assetRegistry() view returns (address)", "function issuanceFeeRecipient() view returns (address)", "function tradeFeeRecipient() view returns (address)", "function nativeIssuanceFee() view returns (uint256)"] }
+    };
+    const values = {
+        executor: { core: addresses.core, poolManager: config.poolManager },
+        core: { factory: addresses.factory, swapExecutor: addresses.executor, poolManager: config.poolManager },
+        factory: { core: addresses.core, assetRegistry: config.assetRegistry, issuanceFeeRecipient: config.issuanceFeeRecipient, tradeFeeRecipient: config.tradeFeeRecipient, nativeIssuanceFee: config.nativeIssuanceFee }
+    };
+    const contracts = Object.fromEntries(Object.entries(addresses).map(([name, address_]) => [address_.toLowerCase(), { name, interface: new Interface(artifacts[name].abi) }]));
+    const context = {
+        config,
+        state: { status: "in-progress" },
+        provider: {
+            async call(transaction) {
+                const contract = contracts[transaction.to.toLowerCase()];
+                const parsed = contract.interface.parseTransaction(transaction);
+                return contract.interface.encodeFunctionResult(parsed.fragment, [values[contract.name][parsed.name]]);
+            }
+        }
+    };
+    assert.deepEqual(await verifySystem(context, addresses, artifacts, config.assetRegistry), {
+        issuanceFeeRecipient: config.issuanceFeeRecipient,
+        tradeFeeRecipient: config.tradeFeeRecipient
+    });
+    values.factory.issuanceFeeRecipient = "0x0000000000000000000000000000000000000003";
+    values.factory.tradeFeeRecipient = "0x0000000000000000000000000000000000000004";
+    await assert.rejects(() => verifySystem(context, addresses, artifacts, config.assetRegistry), /factory.issuanceFeeRecipient: expected/);
+    context.state.status = "complete";
+    assert.deepEqual(await verifySystem(context, addresses, artifacts, config.assetRegistry), {
+        issuanceFeeRecipient: values.factory.issuanceFeeRecipient,
+        tradeFeeRecipient: values.factory.tradeFeeRecipient
+    });
+    values.core.factory = ADDRESS_ONE;
+    await assert.rejects(() => verifySystem(context, addresses, artifacts, config.assetRegistry), /core.factory: expected/);
+    values.core.factory = addresses.factory;
+    for (const field of ["issuanceFeeRecipient", "tradeFeeRecipient"]) {
+        const saved = values.factory[field];
+        values.factory[field] = "0x0000000000000000000000000000000000000000";
+        await assert.rejects(() => verifySystem(context, addresses, artifacts, config.assetRegistry), new RegExp(`factory.${field} cannot be the zero address`));
+        values.factory[field] = saved;
+    }
 });

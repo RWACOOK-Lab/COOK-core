@@ -27,13 +27,9 @@ T02_RUN_DIR="${COOK_REPOSITORY_ROOT}/${T02_RUN_RELATIVE}"
 T02_DEPLOYMENT_OUTPUT="${T02_RUN_RELATIVE}/deployment-manifest.json"
 T02_FORK_BLOCK="${T02_FORK_BLOCK:-$(cast block-number --rpc-url "${SEPOLIA_RPC_URL}")}"
 T02_DEPLOYER_ADDRESS="$(cast wallet address --private-key "${SEPOLIA_DEPLOYER_PRIVATE_KEY}")"
-T02_REMOTE_BALANCE="$(cast balance "${T02_DEPLOYER_ADDRESS}" --rpc-url "${SEPOLIA_RPC_URL}")"
-T02_MIN_DEPLOYER_BALANCE_WEI="${T02_MIN_DEPLOYER_BALANCE_WEI:-100000000000000000}"
 
-if (( T02_REMOTE_BALANCE < T02_MIN_DEPLOYER_BALANCE_WEI )); then
-    echo "Deployer ${T02_DEPLOYER_ADDRESS} needs at least ${T02_MIN_DEPLOYER_BALANCE_WEI} wei on the fork; current wei: ${T02_REMOTE_BALANCE}." >&2
-    exit 1
-fi
+export NO_PROXY="127.0.0.1,localhost${NO_PROXY:+,${NO_PROXY}}"
+export no_proxy="127.0.0.1,localhost${no_proxy:+,${no_proxy}}"
 
 if cast chain-id --rpc-url "${T02_LOCAL_RPC_URL}" >/dev/null 2>&1; then
     echo "Refusing to reuse an existing JSON-RPC service on ${T02_LOCAL_RPC_URL}." >&2
@@ -43,8 +39,6 @@ fi
 mkdir -p "${T02_RUN_DIR}"
 chmod 700 "${T02_RUN_DIR}"
 
-export NO_PROXY="127.0.0.1,localhost${NO_PROXY:+,${NO_PROXY}}"
-export no_proxy="127.0.0.1,localhost${no_proxy:+,${no_proxy}}"
 export T02_LOCAL_RPC_URL T02_RUN_DIR T02_DEPLOYMENT_OUTPUT T02_FORK_BLOCK
 
 cleanup() {
@@ -58,7 +52,6 @@ trap cleanup EXIT
 echo "T02 run directory: ${T02_RUN_DIR}"
 echo "Sepolia fork block: ${T02_FORK_BLOCK}"
 echo "Deployer: ${T02_DEPLOYER_ADDRESS}"
-echo "Deployer fork balance (wei): ${T02_REMOTE_BALANCE}"
 echo "Starting isolated Anvil fork on ${T02_LOCAL_RPC_URL}"
 
 anvil \

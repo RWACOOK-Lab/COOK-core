@@ -1,6 +1,7 @@
 import { Address, BigDecimal, BigInt, ethereum, store } from "@graphprotocol/graph-ts";
 import { assert, beforeEach, clearStore, createMockedFunction, describe, test } from "matchstick-as/assembly/index";
-import { handleMarketCreated } from "../src/factory";
+import { handleMarketCreated, handleIssuanceFeesClaimed, handleIssuanceFeeRecipientChanged, handleTradeFeeRecipientChanged } from "../src/factory";
+import { IssuanceFeesClaimed, IssuanceFeeRecipientChanged, TradeFeeRecipientChanged } from "../generated/CookFactory/CookFactory";
 import { handleTransfer } from "../src/token";
 import { handlePoolSwap, handleModifyLiquidity } from "../src/pool-manager";
 import { handleSwapExecuted, handleHolderDividendsClaimed, handleBuybackExecuted, handleCreatorRewardsAccrued, handleCreatorIncomeClaimed } from "../src/core";
@@ -23,6 +24,57 @@ describe("actual event handlers", () => {
     assert.fieldEquals("Pool", POOL.toHexString(), "liquidityChangeCount", "1");
     assert.entityCount("LiquidityChange", 1);
     assert.entityCount("PendingMarket", 0);
+  });
+
+  test("creation records independent recipients and the issuance fee ledger", () => {
+    handleMarketCreated(marketCreated());
+    assert.fieldEquals("Protocol", "COOK", "issuanceFeeRecipient", USER.toHexString());
+    assert.fieldEquals("Protocol", "COOK", "tradeFeeRecipient", OTHER.toHexString());
+    assert.fieldEquals("Protocol", "COOK", "nativeIssuanceFeesAccrued", "10");
+  });
+
+  test("recipient changes initialize and update protocol immediately without a market", () => {
+    const issuance = changetype<IssuanceFeeRecipientChanged>(baseEvent(FACTORY, 1));
+    issuance.parameters = recipientParameters(Address.zero(), USER);
+    handleIssuanceFeeRecipientChanged(issuance);
+    const trade = changetype<TradeFeeRecipientChanged>(baseEvent(FACTORY, 2));
+    trade.parameters = recipientParameters(Address.zero(), OTHER);
+    handleTradeFeeRecipientChanged(trade);
+    assert.fieldEquals("Protocol", "COOK", "issuanceFeeRecipient", USER.toHexString());
+    assert.fieldEquals("Protocol", "COOK", "tradeFeeRecipient", OTHER.toHexString());
+
+    const nextIssuance = changetype<IssuanceFeeRecipientChanged>(baseEvent(FACTORY, 3));
+    nextIssuance.parameters = recipientParameters(USER, OTHER);
+    handleIssuanceFeeRecipientChanged(nextIssuance);
+    const nextTrade = changetype<TradeFeeRecipientChanged>(baseEvent(FACTORY, 4));
+    nextTrade.parameters = recipientParameters(OTHER, USER);
+    handleTradeFeeRecipientChanged(nextTrade);
+    assert.fieldEquals("Protocol", "COOK", "issuanceFeeRecipient", OTHER.toHexString());
+    assert.fieldEquals("Protocol", "COOK", "tradeFeeRecipient", USER.toHexString());
+    assert.fieldEquals("FeeRecipientChange", eventId(nextIssuance).toHexString(), "feeType", "ISSUANCE");
+    assert.fieldEquals("FeeRecipientChange", eventId(nextIssuance).toHexString(), "previousRecipient", USER.toHexString());
+    assert.fieldEquals("FeeRecipientChange", eventId(nextIssuance).toHexString(), "newRecipient", OTHER.toHexString());
+    assert.fieldEquals("FeeRecipientChange", eventId(nextTrade).toHexString(), "feeType", "TRADE");
+    assert.entityCount("FeeRecipientChange", 4);
+    assert.entityCount("Market", 0);
+  });
+
+  test("issuance claims retain the paid recipient when its callback changes the address", () => {
+    handleMarketCreated(marketCreated());
+    const change = changetype<IssuanceFeeRecipientChanged>(baseEvent(FACTORY, 11));
+    change.parameters = recipientParameters(USER, OTHER);
+    handleIssuanceFeeRecipientChanged(change);
+    createMockedFunction(FACTORY, "nativeIssuanceFeesAccrued", "nativeIssuanceFeesAccrued():(uint256)").returns([uint(0)]);
+    const claim = changetype<IssuanceFeesClaimed>(baseEvent(FACTORY, 12));
+    claim.parameters = [
+      new ethereum.EventParam("beneficiary", ethereum.Value.fromAddress(USER)),
+      new ethereum.EventParam("amount", uint(10))
+    ];
+    handleIssuanceFeesClaimed(claim);
+    assert.fieldEquals("Protocol", "COOK", "issuanceFeeRecipient", OTHER.toHexString());
+    assert.fieldEquals("Protocol", "COOK", "nativeIssuanceFeesAccrued", "0");
+    assert.fieldEquals("Protocol", "COOK", "cumulativeIssuanceFeesClaimed", "10");
+    assert.fieldEquals("IssuanceFeeClaim", eventId(claim).toHexString(), "beneficiary", USER.toHexString());
   });
 
   test("missing optional asset symbol does not change six-decimal prices", () => {
@@ -206,4 +258,11 @@ function userSwap(log: i32): SwapExecuted {
     new ethereum.EventParam("unusedAmountIn", uint(0))
   ];
   return event;
+}
+
+function recipientParameters(previousRecipient: Address, newRecipient: Address): ethereum.EventParam[] {
+  return [
+    new ethereum.EventParam("previousRecipient", ethereum.Value.fromAddress(previousRecipient)),
+    new ethereum.EventParam("newRecipient", ethereum.Value.fromAddress(newRecipient))
+  ];
 }

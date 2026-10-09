@@ -4,15 +4,16 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { Contract, JsonRpcProvider, Wallet, getAddress, parseEther } from "ethers";
+import { Contract, Wallet, getAddress, parseEther } from "ethers";
 import { parse as parseYaml } from "yaml";
 
-import { deployCook, normalizeConfig } from "../tools/deploy-cook.mjs";
+import { deployCook, normalizeConfig, validateAssetRegistryAdmin } from "../tools/deploy-cook.mjs";
+import { createRpcProvider, normalizeRpcTimeout } from "../tools/rpc-provider.mjs";
 
 const SCRIPT_PATH = fileURLToPath(import.meta.url);
 const REPOSITORY_ROOT = path.resolve(path.dirname(SCRIPT_PATH), "..");
-const CONFIG_SCHEMA_VERSION = 1;
-const REPORT_SCHEMA_VERSION = 2;
+const CONFIG_SCHEMA_VERSION = 2;
+const REPORT_SCHEMA_VERSION = 3;
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
 
 function requiredString(value, field) {
@@ -88,6 +89,12 @@ export async function readDeploymentConfig(configPath) {
 }
 
 export function normalizeDeploymentConfig(raw, environment = process.env) {
+    if (raw.schemaVersion !== CONFIG_SCHEMA_VERSION) {
+        throw new Error(`unsupported config schema ${raw.schemaVersion}; expected ${CONFIG_SCHEMA_VERSION}`);
+    }
+    if (Object.hasOwn(raw.initialization ?? {}, "platformBeneficiary")) {
+        throw new Error("configure issuanceFeeRecipient and tradeFeeRecipient independently");
+    }
     const chainId = checkedInteger(raw.chainId, "chainId");
     const deploymentName = `chain-${chainId}`;
     const deployerPrivateKeyEnv = requiredString(
@@ -108,6 +115,7 @@ export function normalizeDeploymentConfig(raw, environment = process.env) {
     const publicConfig = {
         chainId,
         rpcUrlEnv,
+        rpcTimeoutMs: normalizeRpcTimeout(raw.rpcTimeoutMs),
         deployerPrivateKeyEnv,
         confirmations: checkedInteger(raw.confirmations, "confirmations"),
         v4: {
@@ -118,9 +126,13 @@ export function normalizeDeploymentConfig(raw, environment = process.env) {
             ).toLowerCase()
         },
         initialization: {
-            platformBeneficiary: checkedAddress(
-                initialization.platformBeneficiary,
-                "initialization.platformBeneficiary"
+            issuanceFeeRecipient: checkedAddress(
+                initialization.issuanceFeeRecipient,
+                "initialization.issuanceFeeRecipient"
+            ),
+            tradeFeeRecipient: checkedAddress(
+                initialization.tradeFeeRecipient,
+                "initialization.tradeFeeRecipient"
             ),
             nativeIssuanceFee: nativeIssuanceFee.value,
             nativeIssuanceFeeWei: nativeIssuanceFee.wei
@@ -133,16 +145,19 @@ export function normalizeDeploymentConfig(raw, environment = process.env) {
     const report = output;
     const deployConfig = normalizeConfig(
         {
+            schemaVersion: CONFIG_SCHEMA_VERSION,
             network: deploymentName,
             chainId: publicConfig.chainId,
             rpcUrlEnv,
+            rpcTimeoutMs: publicConfig.rpcTimeoutMs,
             privateKeyEnv: deployerPrivateKeyEnv,
             poolManager: publicConfig.v4.poolManager,
             poolManagerRuntimeHash: publicConfig.v4.poolManagerRuntimeHash,
             deployTestAssets: false,
             deployAssetRegistry: true,
             nativeIssuanceFee: publicConfig.initialization.nativeIssuanceFeeWei,
-            platformBeneficiary: publicConfig.initialization.platformBeneficiary,
+            issuanceFeeRecipient: publicConfig.initialization.issuanceFeeRecipient,
+            tradeFeeRecipient: publicConfig.initialization.tradeFeeRecipient,
             confirmations: publicConfig.confirmations,
             output: checkpoint
         },
@@ -173,78 +188,83 @@ function contractRecord(result, key, label) {
 export async function deployConfiguredNetwork({ configPath, build = true }) {
     const { raw } = await readDeploymentConfig(configPath);
     const selected = normalizeDeploymentConfig(raw);
-    const provider = new JsonRpcProvider(selected.deployConfig.rpcUrl, undefined, {
-        staticNetwork: true,
-        cacheTimeout: -1,
-        pollingInterval: 100
+    const provider = createRpcProvider(selected.deployConfig, {
+        cacheTimeout: -1
     });
-    const networkInfo = await provider.getNetwork();
-    if (networkInfo.chainId !== BigInt(selected.publicConfig.chainId)) {
-        throw new Error(
-            `expected chain ${selected.publicConfig.chainId}, RPC returned ${networkInfo.chainId}`
-        );
-    }
-    const deployer = new Wallet(selected.deployConfig.privateKey).address;
-    const startedAt = new Date().toISOString();
-    const startBlock = await provider.getBlock("latest");
-    const result = await deployCook(selected.deployConfig, { build });
-    const endBlock = await provider.getBlock("latest");
-    const assetRegistry = result.contracts.assetRegistry.address;
-    const registryCode = await provider.getCode(assetRegistry);
-    const registry = new Contract(
-        assetRegistry,
-        ["function admin() view returns (address)"],
-        provider
-    );
-    const registryAdmin = await registry.admin();
-    const report = {
-        schemaVersion: REPORT_SCHEMA_VERSION,
-        status: result.status,
-        startedAt,
-        completedAt: new Date().toISOString(),
-        chainId: selected.publicConfig.chainId,
-        blocks: {
-            startBlock: blockRecord(startBlock),
-            completionBlock: blockRecord(endBlock)
-        },
-        deployer,
-        configuration: {
-            confirmations: selected.publicConfig.confirmations,
-            poolManager: selected.publicConfig.v4.poolManager,
-            platformBeneficiary: selected.publicConfig.initialization.platformBeneficiary,
-            nativeIssuanceFee: selected.publicConfig.initialization.nativeIssuanceFee,
-            nativeIssuanceFeeWei: selected.publicConfig.initialization.nativeIssuanceFeeWei
-        },
-        contracts: {
-            assetRegistry: {
-                ...contractRecord(result, "assetRegistry", "CookAssetRegistry"),
-                admin: registryAdmin
-            },
-            cookSwapExecutor: contractRecord(result, "executor", "CookSwapExecutor"),
-            cookCore: contractRecord(result, "core", "CookCore"),
-            cookFactory: contractRecord(result, "factory", "CookFactory")
-        },
-        verification: {
-            chainIdMatched: true,
-            poolManagerRuntimeMatched: true,
-            assetRegistryHasCode: registryCode !== "0x",
-            assetRegistryAdminMatched: getAddress(registryAdmin) === deployer,
-            immutableBindingsMatched: true,
-            hookPermissionsMatched: result.hookFlags === "0x2fcc"
+    try {
+        const networkInfo = await provider.getNetwork();
+        if (networkInfo.chainId !== BigInt(selected.publicConfig.chainId)) {
+            throw new Error(
+                `expected chain ${selected.publicConfig.chainId}, RPC returned ${networkInfo.chainId}`
+            );
         }
-    };
+        const deployer = new Wallet(selected.deployConfig.privateKey).address;
+        const startedAt = new Date().toISOString();
+        const startBlock = await provider.getBlock("latest");
+        const result = await deployCook(selected.deployConfig, { build, provider });
+        const endBlock = await provider.getBlock("latest");
+        const assetRegistry = result.contracts.assetRegistry.address;
+        const registryCode = await provider.getCode(assetRegistry);
+        const registry = new Contract(
+            assetRegistry,
+            ["function admin() view returns (address)"],
+            provider
+        );
+        const registryAdmin = validateAssetRegistryAdmin(await registry.admin(), deployer, result.status);
+        const report = {
+            schemaVersion: REPORT_SCHEMA_VERSION,
+            status: result.status,
+            startedAt,
+            completedAt: new Date().toISOString(),
+            chainId: selected.publicConfig.chainId,
+            blocks: {
+                startBlock: blockRecord(startBlock),
+                completionBlock: blockRecord(endBlock)
+            },
+            deployer,
+            configuration: {
+                confirmations: selected.publicConfig.confirmations,
+                poolManager: selected.publicConfig.v4.poolManager,
+                issuanceFeeRecipient: selected.publicConfig.initialization.issuanceFeeRecipient,
+                tradeFeeRecipient: selected.publicConfig.initialization.tradeFeeRecipient,
+                nativeIssuanceFee: selected.publicConfig.initialization.nativeIssuanceFee,
+                nativeIssuanceFeeWei: selected.publicConfig.initialization.nativeIssuanceFeeWei
+            },
+            currentFeeRecipients: result.currentFeeRecipients,
+            contracts: {
+                assetRegistry: {
+                    ...contractRecord(result, "assetRegistry", "CookAssetRegistry"),
+                    admin: registryAdmin
+                },
+                cookSwapExecutor: contractRecord(result, "executor", "CookSwapExecutor"),
+                cookCore: contractRecord(result, "core", "CookCore"),
+                cookFactory: contractRecord(result, "factory", "CookFactory")
+            },
+            verification: {
+                chainIdMatched: true,
+                poolManagerRuntimeMatched: true,
+                assetRegistryHasCode: registryCode !== "0x",
+                assetRegistryAdminVerified: true,
+                immutableBindingsMatched: true,
+                feeRecipientsVerified: true,
+                hookPermissionsMatched: result.hookFlags === "0x2fcc"
+            }
+        };
 
-    const reportPath = path.resolve(REPOSITORY_ROOT, selected.report);
-    await writeJsonAtomic(reportPath, report);
-    console.log(`COOK core deployment complete on chain ${selected.publicConfig.chainId}`);
-    console.log(`Start block: ${startBlock.number}`);
-    console.log(`Completion block: ${endBlock.number}`);
-    console.log(`AssetRegistry: ${report.contracts.assetRegistry.address}`);
-    console.log(`Executor: ${report.contracts.cookSwapExecutor.address}`);
-    console.log(`Core: ${report.contracts.cookCore.address}`);
-    console.log(`Factory: ${report.contracts.cookFactory.address}`);
-    console.log(`Final report (no transaction records): ${reportPath}`);
-    return { report, reportPath, checkpointPath: path.resolve(REPOSITORY_ROOT, selected.checkpoint) };
+        const reportPath = path.resolve(REPOSITORY_ROOT, selected.report);
+        await writeJsonAtomic(reportPath, report);
+        console.log(`COOK core deployment complete on chain ${selected.publicConfig.chainId}`);
+        console.log(`Start block: ${startBlock.number}`);
+        console.log(`Completion block: ${endBlock.number}`);
+        console.log(`AssetRegistry: ${report.contracts.assetRegistry.address}`);
+        console.log(`Executor: ${report.contracts.cookSwapExecutor.address}`);
+        console.log(`Core: ${report.contracts.cookCore.address}`);
+        console.log(`Factory: ${report.contracts.cookFactory.address}`);
+        console.log(`Final report (no transaction records): ${reportPath}`);
+        return { report, reportPath, checkpointPath: path.resolve(REPOSITORY_ROOT, selected.checkpoint) };
+    } finally {
+        await provider.destroy();
+    }
 }
 
 function parseArguments(argv) {

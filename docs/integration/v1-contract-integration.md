@@ -1,16 +1,16 @@
 # COOK V1 合约联调手册
 
-状态：按 D08 Creator 初始 LP 收益权刷新；日期：2026-09-28。本文面向前端、索引器、脚本和联调测试。当前仓库尚未公布 COOK 的 Sepolia/BSC 部署地址；发布前仍须固定真实 Stove 适配、部署参数和审计后的地址。
+状态：按独立手续费收款与换址逻辑刷新；日期：2026-10-08。本文面向前端、索引器、脚本和联调测试。当前仓库尚未公布 COOK 的 Sepolia/BSC 部署地址；发布前仍须固定真实 Stove 适配、部署参数和审计后的地址。
 
 ## 1. ABI、单位与身份
 
 联调只使用以下三个 ABI：
 
-- [`abi/ICookFactory.json`](../../abi/ICookFactory.json)：创建预览、市场创建和原生发行费；
+- [`abi/ICookFactory.json`](../../abi/ICookFactory.json)：创建预览、市场创建、两个全局收款地址及原生发行费领取；
 - [`abi/ICookCore.json`](../../abi/ICookCore.json)：市场查询、COOK 报价/交易、领取、发行收益结算和回购；
 - [`abi/ICookToken.json`](../../abi/ICookToken.json)：ERC-20、销毁、holder 查询与领取。
 
-执行 `make abi` 可从正式 Interface 重建。Hook 回调、Token/Core 内部记账回调和 `CookSwapExecutor` 不属于用户 ABI。
+执行 `make abi` 可从当前编译产物统一生成公开接口、Subgraph 和 TO-MM ABI，执行 `make abi-check` 检查一致性。Hook 回调、Token/Core 内部记账回调和 `CookSwapExecutor` 不属于用户 ABI。
 
 所有金额都是对应 Token 的 raw unit。MEME 固定 18 decimals；当前发行支持 6、8、18 decimals 的配对股币。供应档位为 21,000,000、1,000,000,000、10,000,000,000 MEME。`initialFdv`、交易输入/输出、费用和领取额都不能先按 18 位统一后再传入。
 
@@ -20,7 +20,7 @@ V4 的 tick、`sqrtPriceX96` 和 TWAP 永远使用原始 `token1/token0` 方向�
 
 ## 2. 创建市场
 
-1. 读取 Factory 的 `core()`、`assetRegistry()`、`nativeIssuanceFee()`、`platformBeneficiary()`，并核对当前 chain ID 与交付的部署清单。
+1. 读取 Factory 的 `core()`、`assetRegistry()`、`nativeIssuanceFee()`、`issuanceFeeRecipient()` 和 `tradeFeeRecipient()`，并核对当前 chain ID 与交付的部署清单。
 2. 使用实际发交易的 creator 地址调用 `predictTokenAddress(creator, params)`；同一个 creator 的 nonce 会改变预测地址。
 3. 由同一个 creator 对同一组参数调用 `previewCreation(params)`，保存实际初始价格、tick、流动性、入池 MEME、销毁尾差和实际 FDV。
 4. 调用 `createMarket{value: nativeIssuanceFee}(params)`。必须精确支付原生发行费，多付和少付都会回滚。
@@ -79,8 +79,9 @@ Core 内部使用的方向可供客户端检查：买入时 `zeroForOne = !memeI
 
 | 读取位置 | 关键查询 | 口径 |
 | --- | --- | --- |
-| Factory | `nativeIssuanceFee`、`nativePlatformFeesAccrued`、`creatorNonce`、`isCookToken`、`poolIdOf` | 创建参数、累计未领原生费和市场身份 |
-| Core | `market`、`launchPosition`、`platformBeneficiary`、`poolManager`、`swapExecutor` | 固定市场配置和系统绑定 |
+| Factory | `nativeIssuanceFee`、`nativeIssuanceFeesAccrued`、`creatorNonce`、`isCookToken`、`poolIdOf` | 创建参数、累计未领原生费和市场身份 |
+| Factory | `issuanceFeeRecipient`、`tradeFeeRecipient` | 当前全局收款地址；以地址变更事件刷新，不能缓存为不可变配置 |
+| Core | `market`、`launchPosition`、`poolManager`、`swapExecutor` | 固定市场配置和系统绑定 |
 | Core | `accounting`、`pairedAssetLiability` | 单市场用途余额，以及同一配对资产下 Core 的总负债 |
 | Core | `creatorClaimable`、`claimCreatorIncome` | 固定 Creator 的股币/MEME 可领取额，以及仅由 Creator 发起的双资产领取 |
 | Core | `pendingHolderDividends`、`buybackBounds` | 当前 holder 可领额；当前预算对应的最小/目标回购支出 |
@@ -99,7 +100,11 @@ Core 内部使用的方向可供客户端检查：买入时 `zeroForOne = !memeI
 
 holder 的“当前应得”读取 `pendingHolderDividends` 或 Token 的 `pendingDividends`；领取调用 Token 的 `claimDividends()`，配对股币由 Core 支付。合约没有保存按用户累计已领取总额，索引器应累计 `HolderDividendsClaimed`（Core）或同一交易中的 `DividendsClaimed`（Token），不要把两者相加。
 
-`claimDevIncome(token)` 与 `claimPlatformIncome(token)` 可由任何人触发，但收款地址始终是市场固定 Dev 或系统固定平台地址，调用者不能改收款人。`settleLaunchPosition(token)` 和 `executeBuyback(token)` 同样无需权限且没有调用者奖励。
+`claimDevIncome(token)` 与 `claimPlatformTradeFees(token)` 可由任何人触发，分别支付给市场固定 `devRecipient` 和 Factory 当前的 `tradeFeeRecipient`，触发调用没有任意收款地址参数。
+
+Factory 的 `claimIssuanceFees()` 仅当前 `issuanceFeeRecipient` 可以调用。当前发行费收款人调用 `setIssuanceFeeRecipient(newRecipient)`；当前交易费收款人调用 `setTradeFeeRecipient(newRecipient)`。两个初始地址可以相同或不同；新地址必须非零，变更立即生效，无需接收方确认。新地址获得本类修改权和全部历史未领取、未来收入，旧地址失去权限；交易费变更覆盖全部市场。两种权限互不影响，没有部署者覆盖权或独立管理员。
+
+领取入口缓存当前收款人，转账及领取事件使用该快照；即使收款合约在回调中换址，该笔仍付给快照地址，之后的领取使用新地址。`settleLaunchPosition(token)` 和 `executeBuyback(token)` 同样无需权限且没有调用者奖励。
 
 任何人可调用 `settleLaunchPosition(token)`，把发行仓位实际赚得的股币和 MEME 计入 Creator 的待领取余额；该入口不提取仓位本金。只有 `market(token).creator` 可以调用 `claimCreatorIncome(token)`，两种收益直接转到其固定地址。发行仓位收益不进入 holder、回购、Dev 或平台账本。
 
@@ -112,10 +117,11 @@ holder 的“当前应得”读取 `pendingHolderDividends` 或 Token 的 `pendi
 | LP 成交奖励 | `LpRewardsDonated` | 本次交易已即时记入 V4 仓位费用账本的股币金额 |
 | Creator 收益 | `CreatorRewardsAccrued`、`CreatorIncomeClaimed` | 分别记录发行仓位双资产收益入账及固定 Creator 实际领取；MEME 收益不销毁 |
 | 回购 | `BuybackExecuted` | 本次实际支出、销毁和剩余预算 |
-| 领取 | `HolderDividendsClaimed`、`DividendsClaimed`、`PairedIncomeClaimed` | holder 双事件是同一次领取；固定收入按 purpose 区分 |
-| 原生发行费 | `NativePlatformFeesClaimed` | 与配对资产平台收入完全分账 |
+| 领取 | `HolderDividendsClaimed`、`DividendsClaimed`、`PairedIncomeClaimed` | holder 双事件是同一次领取；平台交易费与 Dev 收入按 purpose 区分 |
+| 原生发行费 | `IssuanceFeesClaimed` | 与配对资产平台收入完全分账，`beneficiary` 为本笔实际收款人 |
+| 全局收款人 | `IssuanceFeeRecipientChanged`、`TradeFeeRecipientChanged` | 分别索引 `previousRecipient` / `newRecipient`，事件到达时立即更新对应当前地址 |
 
-`PairedIncomeClaimed.purpose` 的枚举值为 LP=0、Platform=1、Holder=2、Buyback=3、Dev=4；当前该事件用于固定平台/Dev 收入，通常只出现 1 或 4。
+`PairedIncomeClaimed.purpose` 的枚举值为 LP=0、Platform=1、Holder=2、Buyback=3、Dev=4；当前该事件用于平台交易费/Dev 收入，通常只出现 1 或 4；`beneficiary` 表达本笔实际收款地址，不代表永久配置。
 
 调用方错误处理：
 

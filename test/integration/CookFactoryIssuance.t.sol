@@ -30,6 +30,33 @@ contract ForceNative {
     }
 }
 
+contract IssuanceReceiver {
+    CookFactory private factory;
+    address private nextRecipient;
+    bool private rejectPayment;
+    bool public reentryBlocked;
+    bytes4 public reentryError;
+
+    function claim(CookFactory factory_, address nextRecipient_, bool rejectPayment_)
+        external
+        returns (uint256)
+    {
+        factory = factory_;
+        nextRecipient = nextRecipient_;
+        rejectPayment = rejectPayment_;
+        return factory_.claimIssuanceFees();
+    }
+
+    receive() external payable {
+        require(!rejectPayment, "REJECT_PAYMENT");
+        (bool success, bytes memory result) =
+            address(factory).call(abi.encodeCall(ICookFactory.claimIssuanceFees, ()));
+        reentryBlocked = !success;
+        if (result.length >= 4) reentryError = bytes4(result);
+        if (nextRecipient != address(0)) factory.setIssuanceFeeRecipient(nextRecipient);
+    }
+}
+
 contract CookFactoryIssuanceTest is Deployers {
     using StateLibrary for IPoolManager;
 
@@ -51,8 +78,9 @@ contract CookFactoryIssuanceTest is Deployers {
         registry = new MockAssetRegistry();
         paired = new MockSPCX("Mock SPCX", "mSPCX", 18);
         registry.setRegistered(address(paired), true);
-        (core, factory) =
-            _deploySystem(HOOK_ADDRESS, FACTORY_SALT, address(registry), ISSUANCE_FEE, PLATFORM);
+        (core, factory) = _deploySystem(
+            HOOK_ADDRESS, FACTORY_SALT, address(registry), ISSUANCE_FEE, PLATFORM, PLATFORM
+        );
         vm.deal(CREATOR, 100 ether);
     }
 
@@ -63,7 +91,7 @@ contract CookFactoryIssuanceTest is Deployers {
         ICookFactory.CreationPreview memory preview = factory.previewCreation(params);
         address predicted = factory.predictTokenAddress(CREATOR, params);
         assertEq(factory.creatorNonce(CREATOR), 0);
-        assertEq(factory.nativePlatformFeesAccrued(), 0);
+        assertEq(factory.nativeIssuanceFeesAccrued(), 0);
         assertEq(predicted.code.length, 0);
 
         vm.prank(CREATOR);
@@ -83,8 +111,9 @@ contract CookFactoryIssuanceTest is Deployers {
         assertTrue(factory.isCookToken(tokenAddress));
         assertEq(factory.poolIdOf(tokenAddress), poolId);
         assertEq(factory.creatorNonce(CREATOR), 1);
-        assertEq(factory.nativePlatformFeesAccrued(), ISSUANCE_FEE);
-        assertEq(core.platformBeneficiary(), PLATFORM);
+        assertEq(factory.nativeIssuanceFeesAccrued(), ISSUANCE_FEE);
+        assertEq(factory.issuanceFeeRecipient(), PLATFORM);
+        assertEq(factory.tradeFeeRecipient(), PLATFORM);
         assertEq(core.pairedAssetLiability(address(paired)), 0);
 
         ICookCore.MarketView memory market_ = core.market(tokenAddress);
@@ -163,7 +192,7 @@ contract CookFactoryIssuanceTest is Deployers {
         );
         factory.createMarket{ value: ISSUANCE_FEE + 1 }(params);
         assertEq(factory.creatorNonce(CREATOR), 0);
-        assertEq(factory.nativePlatformFeesAccrued(), 0);
+        assertEq(factory.nativeIssuanceFeesAccrued(), 0);
 
         address predicted = factory.predictTokenAddress(CREATOR, params);
         PoolKey memory occupied = _poolKey(predicted, address(paired), address(core));
@@ -185,7 +214,7 @@ contract CookFactoryIssuanceTest is Deployers {
         (address token,) = factory.createMarket{ value: ISSUANCE_FEE }(params);
         assertEq(token, predicted);
         assertEq(factory.creatorNonce(CREATOR), 1);
-        assertEq(factory.nativePlatformFeesAccrued(), ISSUANCE_FEE);
+        assertEq(factory.nativeIssuanceFeesAccrued(), ISSUANCE_FEE);
         assertGt(predicted.code.length, 0);
         assertEq(address(factory).balance, ISSUANCE_FEE);
     }
@@ -266,23 +295,28 @@ contract CookFactoryIssuanceTest is Deployers {
         ForceNative force = new ForceNative{ value: 1 ether }();
         force.force(payable(address(factory)));
         assertEq(address(factory).balance, ISSUANCE_FEE + 1 ether);
-        assertEq(factory.nativePlatformFeesAccrued(), ISSUANCE_FEE);
+        assertEq(factory.nativeIssuanceFeesAccrued(), ISSUANCE_FEE);
 
         vm.prank(CREATOR);
         vm.expectRevert(ICookFactory.Unauthorized.selector);
-        factory.claimNativePlatformFees();
+        factory.claimIssuanceFees();
 
         uint256 beforeBalance = PLATFORM.balance;
         vm.prank(PLATFORM);
-        assertEq(factory.claimNativePlatformFees(), ISSUANCE_FEE);
+        assertEq(factory.claimIssuanceFees(), ISSUANCE_FEE);
         assertEq(PLATFORM.balance - beforeBalance, ISSUANCE_FEE);
-        assertEq(factory.nativePlatformFeesAccrued(), 0);
+        assertEq(factory.nativeIssuanceFeesAccrued(), 0);
         assertEq(address(factory).balance, 1 ether);
     }
 
     function test_zeroNativeFeeFactoryCreatesWithoutAccruingAClaim() external {
         (CookCore zeroFeeCore, CookFactory zeroFeeFactory) = _deploySystem(
-            address(0x6fcc), keccak256("COOK_FACTORY_I04_ZERO_FEE"), address(registry), 0, PLATFORM
+            address(0x6fcc),
+            keccak256("COOK_FACTORY_I04_ZERO_FEE"),
+            address(registry),
+            0,
+            PLATFORM,
+            PLATFORM
         );
         ICookFactory.CreateMarketParams memory params =
             _params(address(paired), 21_000_000 ether, DEV);
@@ -293,30 +327,140 @@ contract CookFactoryIssuanceTest is Deployers {
         assertTrue(zeroFeeFactory.isCookToken(token));
         (,,,, bool initialized) = zeroFeeCore.launchPosition(token);
         assertTrue(initialized);
-        assertEq(zeroFeeFactory.nativePlatformFeesAccrued(), 0);
+        assertEq(zeroFeeFactory.nativeIssuanceFeesAccrued(), 0);
         assertEq(address(zeroFeeFactory).balance, 0);
 
         vm.prank(PLATFORM);
         vm.expectRevert(ICookFactory.NothingToClaim.selector);
-        zeroFeeFactory.claimNativePlatformFees();
+        zeroFeeFactory.claimIssuanceFees();
     }
 
-    function test_factoryRejectsMismatchedCorePlatformBeneficiary() external {
+    function test_factoryRejectsMismatchedCoreBinding() external {
         address hookAddress = address(0x6fcc);
-        bytes32 salt = keccak256("COOK_FACTORY_I11_WRONG_PLATFORM");
-        bytes memory factoryInitCode = abi.encodePacked(
-            type(CookFactory).creationCode,
-            abi.encode(hookAddress, address(registry), ISSUANCE_FEE, PLATFORM)
-        );
-        address predictedFactory =
-            vm.computeCreate2Address(salt, keccak256(factoryInitCode), address(this));
         CookSwapExecutor executor = new CookSwapExecutor(hookAddress, manager);
-        CookCore implementation =
-            new CookCore(predictedFactory, address(manager), address(executor), address(0xBAD));
+        CookCore implementation = new CookCore(address(0xBAD), address(manager), address(executor));
         vm.etch(hookAddress, address(implementation).code);
-
         vm.expectRevert(ICookFactory.Unauthorized.selector);
-        new CookFactory{ salt: salt }(hookAddress, address(registry), ISSUANCE_FEE, PLATFORM);
+        new CookFactory(hookAddress, address(registry), ISSUANCE_FEE, PLATFORM, PLATFORM);
+    }
+
+    function test_initialRecipientsCanDifferAndRejectZero() external {
+        address tradeRecipient = address(0x1234);
+        (, CookFactory distinct) = _deploySystem(
+            address(0x6fcc),
+            keccak256("DISTINCT_RECIPIENTS"),
+            address(registry),
+            ISSUANCE_FEE,
+            PLATFORM,
+            tradeRecipient
+        );
+        assertEq(distinct.issuanceFeeRecipient(), PLATFORM);
+        assertEq(distinct.tradeFeeRecipient(), tradeRecipient);
+        vm.expectRevert(ICookFactory.InvalidFeeRecipient.selector);
+        new CookFactory(address(core), address(registry), ISSUANCE_FEE, address(0), PLATFORM);
+        vm.expectRevert(ICookFactory.InvalidFeeRecipient.selector);
+        new CookFactory(address(core), address(registry), ISSUANCE_FEE, PLATFORM, address(0));
+    }
+
+    function test_recipientsRotateIndependentlyAndHandOverAuthority() external {
+        address nextIssuance = address(0x1234);
+        address nextTrade = address(0x5678);
+        vm.prank(CREATOR);
+        vm.expectRevert(ICookFactory.Unauthorized.selector);
+        factory.setIssuanceFeeRecipient(nextIssuance);
+        vm.prank(CREATOR);
+        vm.expectRevert(ICookFactory.Unauthorized.selector);
+        factory.setTradeFeeRecipient(nextTrade);
+        vm.prank(PLATFORM);
+        vm.expectRevert(ICookFactory.InvalidFeeRecipient.selector);
+        factory.setIssuanceFeeRecipient(address(0));
+        vm.prank(PLATFORM);
+        vm.expectRevert(ICookFactory.InvalidFeeRecipient.selector);
+        factory.setTradeFeeRecipient(address(0));
+        vm.expectEmit(true, true, false, true, address(factory));
+        emit ICookFactory.IssuanceFeeRecipientChanged(PLATFORM, nextIssuance);
+        vm.prank(PLATFORM);
+        factory.setIssuanceFeeRecipient(nextIssuance);
+        assertEq(factory.tradeFeeRecipient(), PLATFORM);
+        vm.expectEmit(true, true, false, true, address(factory));
+        emit ICookFactory.TradeFeeRecipientChanged(PLATFORM, nextTrade);
+        vm.prank(PLATFORM);
+        factory.setTradeFeeRecipient(nextTrade);
+        assertEq(factory.issuanceFeeRecipient(), nextIssuance);
+        vm.prank(PLATFORM);
+        vm.expectRevert(ICookFactory.Unauthorized.selector);
+        factory.setIssuanceFeeRecipient(PLATFORM);
+        vm.prank(PLATFORM);
+        vm.expectRevert(ICookFactory.Unauthorized.selector);
+        factory.setTradeFeeRecipient(PLATFORM);
+        vm.prank(nextIssuance);
+        vm.expectRevert(ICookFactory.Unauthorized.selector);
+        factory.setTradeFeeRecipient(PLATFORM);
+        vm.prank(nextTrade);
+        vm.expectRevert(ICookFactory.Unauthorized.selector);
+        factory.setIssuanceFeeRecipient(PLATFORM);
+        vm.prank(nextIssuance);
+        factory.setIssuanceFeeRecipient(CREATOR);
+        vm.prank(nextTrade);
+        factory.setTradeFeeRecipient(DEV);
+        assertEq(factory.issuanceFeeRecipient(), CREATOR);
+        assertEq(factory.tradeFeeRecipient(), DEV);
+    }
+
+    function test_newIssuanceRecipientClaimsPastAndFutureFees() external {
+        ICookFactory.CreateMarketParams memory params =
+            _params(address(paired), 21_000_000 ether, DEV);
+        vm.prank(CREATOR);
+        factory.createMarket{ value: ISSUANCE_FEE }(params);
+        address next = address(0x1234);
+        vm.prank(PLATFORM);
+        factory.setIssuanceFeeRecipient(next);
+        vm.prank(PLATFORM);
+        vm.expectRevert(ICookFactory.Unauthorized.selector);
+        factory.claimIssuanceFees();
+        vm.prank(CREATOR);
+        factory.createMarket{ value: ISSUANCE_FEE }(params);
+        vm.prank(next);
+        assertEq(factory.claimIssuanceFees(), 2 * ISSUANCE_FEE);
+        assertEq(next.balance, 2 * ISSUANCE_FEE);
+        assertEq(PLATFORM.balance, 0);
+        assertEq(factory.nativeIssuanceFeesAccrued(), 0);
+    }
+
+    function test_issuancePaymentSnapshotsRecipientDuringCallbackRotation() external {
+        ICookFactory.CreateMarketParams memory params =
+            _params(address(paired), 21_000_000 ether, DEV);
+        vm.prank(CREATOR);
+        factory.createMarket{ value: ISSUANCE_FEE }(params);
+        IssuanceReceiver receiver = new IssuanceReceiver();
+        vm.prank(PLATFORM);
+        factory.setIssuanceFeeRecipient(address(receiver));
+        vm.expectEmit(true, true, false, true, address(factory));
+        emit ICookFactory.IssuanceFeeRecipientChanged(address(receiver), PLATFORM);
+        vm.expectEmit(true, false, false, true, address(factory));
+        emit ICookFactory.IssuanceFeesClaimed(address(receiver), ISSUANCE_FEE);
+        assertEq(receiver.claim(factory, PLATFORM, false), ISSUANCE_FEE);
+        assertTrue(receiver.reentryBlocked());
+        assertEq(receiver.reentryError(), ICookFactory.ReentrantCall.selector);
+        assertEq(address(receiver).balance, ISSUANCE_FEE);
+        assertEq(factory.issuanceFeeRecipient(), PLATFORM);
+        assertEq(factory.nativeIssuanceFeesAccrued(), 0);
+    }
+
+    function test_rejectedIssuancePaymentRestoresAccruedFees() external {
+        ICookFactory.CreateMarketParams memory params =
+            _params(address(paired), 21_000_000 ether, DEV);
+        vm.prank(CREATOR);
+        factory.createMarket{ value: ISSUANCE_FEE }(params);
+        IssuanceReceiver receiver = new IssuanceReceiver();
+        vm.prank(PLATFORM);
+        factory.setIssuanceFeeRecipient(address(receiver));
+        vm.expectRevert(ICookFactory.NativeTransferFailed.selector);
+        receiver.claim(factory, address(0), true);
+        assertEq(factory.nativeIssuanceFeesAccrued(), ISSUANCE_FEE);
+        assertEq(address(factory).balance, ISSUANCE_FEE);
+        assertEq(factory.issuanceFeeRecipient(), address(receiver));
+        assertEq(receiver.claim(factory, address(0), false), ISSUANCE_FEE);
     }
 
     function _deploySystem(
@@ -324,19 +468,23 @@ contract CookFactoryIssuanceTest is Deployers {
         bytes32 salt,
         address registry_,
         uint256 fee,
-        address platform
+        address issuanceRecipient,
+        address tradeRecipient
     ) private returns (CookCore deployedCore, CookFactory deployedFactory) {
         bytes memory factoryInitCode = abi.encodePacked(
-            type(CookFactory).creationCode, abi.encode(hookAddress, registry_, fee, platform)
+            type(CookFactory).creationCode,
+            abi.encode(hookAddress, registry_, fee, issuanceRecipient, tradeRecipient)
         );
         address predictedFactory =
             vm.computeCreate2Address(salt, keccak256(factoryInitCode), address(this));
         CookSwapExecutor executor = new CookSwapExecutor(hookAddress, manager);
         CookCore implementation =
-            new CookCore(predictedFactory, address(manager), address(executor), platform);
+            new CookCore(predictedFactory, address(manager), address(executor));
         vm.etch(hookAddress, address(implementation).code);
         deployedCore = CookCore(hookAddress);
-        deployedFactory = new CookFactory{ salt: salt }(hookAddress, registry_, fee, platform);
+        deployedFactory = new CookFactory{ salt: salt }(
+            hookAddress, registry_, fee, issuanceRecipient, tradeRecipient
+        );
         assertEq(address(deployedFactory), predictedFactory);
         assertEq(uint160(hookAddress) & 0x3fff, EXPECTED_HOOK_FLAGS);
     }

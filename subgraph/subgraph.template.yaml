@@ -7,7 +7,7 @@ indexerHints:
 dataSources:
   - kind: ethereum
     name: CookFactory
-    network: {{network}}
+    network: "{{network}}"
     source:
       address: "{{factory}}"
       abi: CookFactory
@@ -25,7 +25,8 @@ dataSources:
         - Asset
         - MarketDayData
         - MarketHourData
-        - NativeFeeClaim
+        - IssuanceFeeClaim
+        - FeeRecipientChange
         - PendingMarket
       abis:
         - name: CookFactory
@@ -39,15 +40,19 @@ dataSources:
       eventHandlers:
         - event: MarketCreated(indexed address,indexed address,indexed bytes32,address,address,uint256,uint160,int24,uint128,uint256)
           handler: handleMarketCreated
-        - event: NativePlatformFeesClaimed(indexed address,uint256)
-          handler: handleNativePlatformFeesClaimed
+        - event: IssuanceFeesClaimed(indexed address,uint256)
+          handler: handleIssuanceFeesClaimed
+        - event: IssuanceFeeRecipientChanged(indexed address,indexed address)
+          handler: handleIssuanceFeeRecipientChanged
+        - event: TradeFeeRecipientChanged(indexed address,indexed address)
+          handler: handleTradeFeeRecipientChanged
       blockHandlers:
         - handler: handleFactoryOnce
           filter:
             kind: once
   - kind: ethereum/contract
     name: CookCore
-    network: {{network}}
+    network: "{{network}}"
     source:
       address: "{{core}}"
       abi: CookCore
@@ -104,7 +109,7 @@ dataSources:
           handler: handlePairedIncomeClaimed
   - kind: ethereum/contract
     name: CookAssetRegistry
-    network: {{network}}
+    network: "{{network}}"
     source:
       address: "{{assetRegistry}}"
       abi: CookAssetRegistry
@@ -140,7 +145,7 @@ dataSources:
           handler: handleAssetsUnregistered
   - kind: ethereum/contract
     name: PoolManager
-    network: {{network}}
+    network: "{{network}}"
     source:
       address: "{{poolManager}}"
       abi: PoolManager
@@ -172,7 +177,7 @@ dataSources:
 templates:
   - kind: ethereum/contract
     name: CookToken
-    network: {{network}}
+    network: "{{network}}"
     source:
       abi: CookToken
     mapping:

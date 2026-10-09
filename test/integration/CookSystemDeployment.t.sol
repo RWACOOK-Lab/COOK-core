@@ -66,14 +66,14 @@ contract CookSystemDeploymentTest is Deployers {
         address core = sequence.deploy(
             abi.encodePacked(
                 type(CookCore).creationCode,
-                abi.encode(expectedFactory, address(manager), expectedExecutor, PLATFORM)
+                abi.encode(expectedFactory, address(manager), expectedExecutor)
             ),
             expectedCore
         );
         address factory = sequence.deploy(
             abi.encodePacked(
                 type(CookFactory).creationCode,
-                abi.encode(expectedCore, address(registry), ISSUANCE_FEE, PLATFORM)
+                abi.encode(expectedCore, address(registry), ISSUANCE_FEE, PLATFORM, PLATFORM)
             ),
             expectedFactory
         );

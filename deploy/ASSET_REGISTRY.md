@@ -22,10 +22,12 @@ IAssetRegistry(assetRegistry).isRegistered(pairedAsset)
 3. 部署 COOK 所需链接库和辅助部署合约；
 4. 部署 `CookSwapExecutor`、`CookCore` 和 `CookFactory`；
 5. 把新 Registry 地址写入 `CookFactory` immutable；
-6. 在精简部署报告的 `contracts.assetRegistry` 中输出地址、admin 和部署区块。
+6. 在 schema 3 精简部署报告的 `contracts.assetRegistry` 中输出地址、admin 和部署区块。
 
 因此 `deploy/config.yaml` 不再填写 `assetRegistry` 地址。Registry 与核心系统由同一个流程部署，
 不会误用其他链或旧版本的 Registry。
+
+Registry 的 admin 权限与 Factory 的发行费/交易费收款权限相互独立。手续费收款地址换址不会改变 Registry admin，admin 转让也不会修改手续费地址。完整部署之后合法转让 admin 不影响部署恢复；报告 `contracts.assetRegistry.admin` 刷新为当前值，`assetRegistryAdminVerified` 为 true。首次或未完成部署仍要求 admin 为部署账户。
 
 Registry 的写权限规则：
 

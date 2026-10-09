@@ -98,7 +98,7 @@ contract CookCoreTradingTest is Deployers {
     function test_failedCreatorBuyCannotUndoTheEarlierMarketCreation() external {
         assertTrue(CREATOR != TRADER);
         assertTrue(factory.isCookToken(address(token)));
-        assertEq(factory.nativePlatformFeesAccrued(), ISSUANCE_FEE);
+        assertEq(factory.nativeIssuanceFeesAccrued(), ISSUANCE_FEE);
         bytes32 poolId = factory.poolIdOf(address(token));
         uint256 supplyBefore = token.totalSupply();
 
@@ -115,7 +115,7 @@ contract CookCoreTradingTest is Deployers {
 
         assertTrue(factory.isCookToken(address(token)));
         assertEq(factory.poolIdOf(address(token)), poolId);
-        assertEq(factory.nativePlatformFeesAccrued(), ISSUANCE_FEE);
+        assertEq(factory.nativeIssuanceFeesAccrued(), ISSUANCE_FEE);
         assertEq(token.totalSupply(), supplyBefore);
     }
 
@@ -336,7 +336,7 @@ contract CookCoreTradingTest is Deployers {
     }
 
     function test_segmentCapPartiallyFillsAndQuotesTheSameExecutedPath() external {
-        assertFalse(core.market(address(token)).memeIsToken0);
+        bool memeIsToken0 = core.market(address(token)).memeIsToken0;
         _trade(address(token), true, 1 ether, _wideLimit(address(token), true), TRADER);
         PoolKey memory key = _poolKey(address(token), address(paired));
         (, int24 tick,,) = manager.getSlot0(PoolId.wrap(core.market(address(token)).poolId));
@@ -346,12 +346,14 @@ contract CookCoreTradingTest is Deployers {
         paired.approve(address(modifyLiquidityRouter), type(uint256).max);
         token.approve(address(modifyLiquidityRouter), type(uint256).max);
         for (uint256 index; index < 18; ++index) {
-            int24 upper = center - int24(uint24(index + 1)) * 60;
+            int24 lower = memeIsToken0
+                ? center + int24(uint24(index + 1)) * 60
+                : center - int24(uint24(index + 2)) * 60;
             modifyLiquidityRouter.modifyLiquidity(
                 key,
                 IPoolManager.ModifyLiquidityParams({
-                    tickLower: upper - 60,
-                    tickUpper: upper,
+                    tickLower: lower,
+                    tickUpper: lower + 60,
                     liquidityDelta: 1e18,
                     salt: bytes32(index + 1)
                 }),
@@ -537,6 +539,43 @@ contract CookCoreTradingTest is Deployers {
         result = core.exactInput(params);
     }
 
+    function test_tradeRecipientRotationCoversAllMarketsAndPastAndFutureFees() external {
+        CookToken second = _createMarket(address(paired), 300, "SECOND");
+        ICookCore.ExactInputParams memory buy =
+            _swapParams(address(token), true, 1 ether, _wideLimit(address(token), true), TRADER);
+        vm.prank(TRADER);
+        core.exactInput(buy);
+        uint256 historic = core.accounting(address(token)).platformClaimable;
+        assertGt(historic, 0);
+        address next = address(0x1234);
+        vm.prank(PLATFORM);
+        factory.setTradeFeeRecipient(next);
+        assertEq(factory.issuanceFeeRecipient(), PLATFORM);
+        vm.prank(TRADER);
+        core.exactInput(buy);
+        buy.token = address(second);
+        buy.sqrtPriceLimitX96 = _wideLimit(address(second), true);
+        vm.prank(TRADER);
+        core.exactInput(buy);
+        ICookCore.AccountingView memory firstState = core.accounting(address(token));
+        ICookCore.AccountingView memory secondState = core.accounting(address(second));
+        assertGt(firstState.platformClaimable, historic);
+        uint256 beforeLiability = core.pairedAssetLiability(address(paired));
+        vm.prank(PLATFORM);
+        assertEq(core.claimPlatformTradeFees(address(token)), firstState.platformClaimable);
+        vm.prank(TRADER);
+        assertEq(core.claimPlatformTradeFees(address(second)), secondState.platformClaimable);
+        uint256 total = firstState.platformClaimable + secondState.platformClaimable;
+        assertEq(paired.balanceOf(next), total);
+        assertEq(paired.balanceOf(PLATFORM), 0);
+        assertEq(core.pairedAssetLiability(address(paired)), beforeLiability - total);
+        assertEq(core.accounting(address(token)).devClaimable, firstState.devClaimable);
+        assertEq(core.accounting(address(token)).buybackBudget, firstState.buybackBudget);
+        assertEq(core.accounting(address(second)).devClaimable, secondState.devClaimable);
+        vm.expectRevert(ICookCore.NothingToClaim.selector);
+        core.claimPlatformTradeFees(address(token));
+    }
+
     function _assertAccounting(address marketToken, uint256 cumulativeFee) private view {
         ICookCore.MarketView memory market_ = core.market(marketToken);
         CookTypes.PurposeAmounts memory expected = CookRewardMath.tradeEntitlements(
@@ -619,17 +658,17 @@ contract CookCoreTradingTest is Deployers {
     function _deploySystem() private returns (CookCore deployedCore, CookFactory deployedFactory) {
         bytes memory factoryInitCode = abi.encodePacked(
             type(CookFactory).creationCode,
-            abi.encode(HOOK_ADDRESS, address(registry), ISSUANCE_FEE, PLATFORM)
+            abi.encode(HOOK_ADDRESS, address(registry), ISSUANCE_FEE, PLATFORM, PLATFORM)
         );
         address predictedFactory =
             vm.computeCreate2Address(FACTORY_SALT, keccak256(factoryInitCode), address(this));
         CookSwapExecutor executor = new CookSwapExecutor(HOOK_ADDRESS, manager);
         CookCore implementation =
-            new CookCore(predictedFactory, address(manager), address(executor), PLATFORM);
+            new CookCore(predictedFactory, address(manager), address(executor));
         vm.etch(HOOK_ADDRESS, address(implementation).code);
         deployedCore = CookCore(HOOK_ADDRESS);
         deployedFactory = new CookFactory{ salt: FACTORY_SALT }(
-            HOOK_ADDRESS, address(registry), ISSUANCE_FEE, PLATFORM
+            HOOK_ADDRESS, address(registry), ISSUANCE_FEE, PLATFORM, PLATFORM
         );
         assertEq(address(deployedFactory), predictedFactory);
     }

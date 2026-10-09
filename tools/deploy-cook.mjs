@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import {
     Contract,
     ContractFactory,
-    JsonRpcProvider,
+    MaxUint256,
     NonceManager,
     Wallet,
     getAddress,
@@ -21,9 +21,11 @@ import {
     zeroPadValue
 } from "ethers";
 
+import { createRpcProvider, normalizeRpcTimeout } from "./rpc-provider.mjs";
+
 const EXPECTED_HOOK_FLAGS = 0x2fccn;
 const HOOK_MASK = 0x3fffn;
-const MANIFEST_SCHEMA_VERSION = 2;
+const MANIFEST_SCHEMA_VERSION = 3;
 const SCRIPT_PATH = fileURLToPath(import.meta.url);
 const REPOSITORY_ROOT = path.resolve(path.dirname(SCRIPT_PATH), "..");
 
@@ -88,6 +90,11 @@ export function normalizeConfig(raw, environment = process.env) {
         throw new Error("deployment config must be a JSON object");
     }
 
+    if (raw.schemaVersion !== 2) throw new Error("deployment config schemaVersion must be 2");
+    if (Object.hasOwn(raw, "platformBeneficiary")) {
+        throw new Error("configure issuanceFeeRecipient and tradeFeeRecipient independently");
+    }
+
     const rpcUrlEnv = requiredString(raw.rpcUrlEnv, "rpcUrlEnv");
     const privateKeyEnv = requiredString(raw.privateKeyEnv, "privateKeyEnv");
     const rpcUrl = requiredString(environment[rpcUrlEnv], rpcUrlEnv);
@@ -115,11 +122,20 @@ export function normalizeConfig(raw, environment = process.env) {
     if (!Number.isSafeInteger(confirmations) || confirmations < 1) {
         throw new Error("confirmations must be a positive safe integer");
     }
+    const nativeIssuanceFee = positiveInteger(
+        decimalString(raw.nativeIssuanceFee, "nativeIssuanceFee"),
+        "nativeIssuanceFee",
+        { allowZero: true }
+    );
+    if (nativeIssuanceFee > MaxUint256) {
+        throw new Error("nativeIssuanceFee must fit uint256");
+    }
 
     return {
         network: requiredString(raw.network, "network"),
         chainId: positiveInteger(raw.chainId, "chainId"),
         rpcUrlEnv,
+        rpcTimeoutMs: normalizeRpcTimeout(raw.rpcTimeoutMs),
         privateKeyEnv,
         rpcUrl,
         privateKey,
@@ -128,12 +144,9 @@ export function normalizeConfig(raw, environment = process.env) {
         deployTestAssets,
         deployAssetRegistry,
         assetRegistry,
-        nativeIssuanceFee: positiveInteger(
-            decimalString(raw.nativeIssuanceFee, "nativeIssuanceFee"),
-            "nativeIssuanceFee",
-            { allowZero: true }
-        ),
-        platformBeneficiary: address(raw.platformBeneficiary, "platformBeneficiary"),
+        nativeIssuanceFee,
+        issuanceFeeRecipient: address(raw.issuanceFeeRecipient, "issuanceFeeRecipient"),
+        tradeFeeRecipient: address(raw.tradeFeeRecipient, "tradeFeeRecipient"),
         confirmations,
         output: deploymentOutput(raw.output)
     };
@@ -257,7 +270,8 @@ function publicConfig(config, deployer) {
         deployAssetRegistry: config.deployAssetRegistry,
         assetRegistry: config.assetRegistry,
         nativeIssuanceFee: config.nativeIssuanceFee.toString(),
-        platformBeneficiary: config.platformBeneficiary,
+        issuanceFeeRecipient: config.issuanceFeeRecipient,
+        tradeFeeRecipient: config.tradeFeeRecipient,
         confirmations: config.confirmations
     };
 }
@@ -288,7 +302,7 @@ function sourceInformation() {
     };
 }
 
-async function loadOrCreateState(config, deployer) {
+export async function loadOrCreateState(config, deployer) {
     const outputPath = path.resolve(REPOSITORY_ROOT, config.output);
     const fingerprint = configFingerprint(config, deployer);
     let state;
@@ -522,6 +536,14 @@ async function ensureTestAssets(context) {
     return registry.address;
 }
 
+export function validateAssetRegistryAdmin(admin, deployer, status) {
+    const currentAdmin = address(admin, "assetRegistry.admin");
+    if (status !== "complete") {
+        assertSameAddress(currentAdmin, deployer, "assetRegistry.admin");
+    }
+    return currentAdmin;
+}
+
 async function ensureAssetRegistry(context) {
     const registry = await deployNamedContract(
         context,
@@ -530,7 +552,7 @@ async function ensureAssetRegistry(context) {
         "CookAssetRegistry"
     );
     const contract = new Contract(registry.address, registry.artifact.abi, context.provider);
-    assertSameAddress(await contract.admin(), context.deployer, "assetRegistry.admin");
+    validateAssetRegistryAdmin(await contract.admin(), context.deployer, context.state.status);
     return registry.address;
 }
 
@@ -674,7 +696,7 @@ function assertSameAddress(actual, expected, label) {
     }
 }
 
-async function verifySystem(context, addresses, artifacts, assetRegistry) {
+export async function verifySystem(context, addresses, artifacts, assetRegistry) {
     if ((BigInt(addresses.core) & HOOK_MASK) !== EXPECTED_HOOK_FLAGS) {
         throw new Error(`CookCore ${addresses.core} does not encode hook flags 0x2fcc`);
     }
@@ -690,153 +712,164 @@ async function verifySystem(context, addresses, artifacts, assetRegistry) {
     assertSameAddress(await core.factory(), addresses.factory, "core.factory");
     assertSameAddress(await core.swapExecutor(), addresses.executor, "core.swapExecutor");
     assertSameAddress(await core.poolManager(), context.config.poolManager, "core.poolManager");
-    assertSameAddress(
-        await core.platformBeneficiary(),
-        context.config.platformBeneficiary,
-        "core.platformBeneficiary"
-    );
     assertSameAddress(await factory.core(), addresses.core, "factory.core");
     assertSameAddress(await factory.assetRegistry(), assetRegistry, "factory.assetRegistry");
-    assertSameAddress(
-        await factory.platformBeneficiary(),
-        context.config.platformBeneficiary,
-        "factory.platformBeneficiary"
-    );
+    const currentFeeRecipients = {
+        issuanceFeeRecipient: address(await factory.issuanceFeeRecipient(), "factory.issuanceFeeRecipient"),
+        tradeFeeRecipient: address(await factory.tradeFeeRecipient(), "factory.tradeFeeRecipient")
+    };
+    if (context.state.status !== "complete") {
+        assertSameAddress(
+            currentFeeRecipients.issuanceFeeRecipient,
+            context.config.issuanceFeeRecipient,
+            "factory.issuanceFeeRecipient"
+        );
+        assertSameAddress(
+            currentFeeRecipients.tradeFeeRecipient,
+            context.config.tradeFeeRecipient,
+            "factory.tradeFeeRecipient"
+        );
+    }
     if ((await factory.nativeIssuanceFee()) !== context.config.nativeIssuanceFee) {
         throw new Error("factory.nativeIssuanceFee mismatch");
     }
+    return currentFeeRecipients;
 }
 
-export async function deployCook(config, { build = true } = {}) {
+export async function deployCook(config, { build = true, provider: providedProvider } = {}) {
     if (build) {
         execFileSync("forge", ["build"], { cwd: REPOSITORY_ROOT, stdio: "inherit" });
     }
-    const provider = new JsonRpcProvider(config.rpcUrl, undefined, { staticNetwork: true });
-    await preflightNetwork(config, provider);
-    const baseWallet = new Wallet(config.privateKey, provider);
-    const wallet = new NonceManager(baseWallet);
-    const { outputPath, state } = await loadOrCreateState(config, baseWallet.address);
-    const context = {
-        config,
-        provider,
-        wallet,
-        deployer: baseWallet.address,
-        confirmations: config.confirmations,
-        outputPath,
-        state,
-        libraryCache: new Map()
-    };
-    await checkpoint(outputPath, state);
+    const provider = providedProvider ?? createRpcProvider(config);
+    try {
+        await preflightNetwork(config, provider);
+        const baseWallet = new Wallet(config.privateKey, provider);
+        const wallet = new NonceManager(baseWallet);
+        const { outputPath, state } = await loadOrCreateState(config, baseWallet.address);
+        const context = {
+            config,
+            provider,
+            wallet,
+            deployer: baseWallet.address,
+            confirmations: config.confirmations,
+            outputPath,
+            state,
+            libraryCache: new Map()
+        };
+        await checkpoint(outputPath, state);
 
-    let assetRegistry;
-    if (config.deployTestAssets) assetRegistry = await ensureTestAssets(context);
-    else if (config.deployAssetRegistry) assetRegistry = await ensureAssetRegistry(context);
-    else assetRegistry = config.assetRegistry;
-    if ((await provider.getCode(assetRegistry)) === "0x") {
-        throw new Error(`assetRegistry has no code at ${assetRegistry}`);
-    }
+        let assetRegistry;
+        if (config.deployTestAssets) assetRegistry = await ensureTestAssets(context);
+        else if (config.deployAssetRegistry) assetRegistry = await ensureAssetRegistry(context);
+        else assetRegistry = config.assetRegistry;
+        if ((await provider.getCode(assetRegistry)) === "0x") {
+            throw new Error(`assetRegistry has no code at ${assetRegistry}`);
+        }
 
-    const create2Factory = await deployNamedContract(
-        context,
-        "create2Factory",
-        "src/deployment/CookCreate2Factory.sol",
-        "CookCreate2Factory"
-    );
-    const plan = await ensureSequenceDeployer(context, create2Factory);
-    const executorArtifact = await linkedArtifact(
-        context,
-        "src/CookSwapExecutor.sol",
-        "CookSwapExecutor"
-    );
-    const coreArtifact = await linkedArtifact(context, "src/CookCore.sol", "CookCore");
-    const factoryArtifact = await linkedArtifact(context, "src/CookFactory.sol", "CookFactory");
-    const sequenceArtifact = await readArtifact(
-        "src/deployment/CookSequenceDeployer.sol",
-        "CookSequenceDeployer"
-    );
-    const sequenceContract = new Contract(
-        plan.sequenceDeployer,
-        sequenceArtifact.abi,
-        wallet
-    );
+        const create2Factory = await deployNamedContract(
+            context,
+            "create2Factory",
+            "src/deployment/CookCreate2Factory.sol",
+            "CookCreate2Factory"
+        );
+        const plan = await ensureSequenceDeployer(context, create2Factory);
+        const executorArtifact = await linkedArtifact(
+            context,
+            "src/CookSwapExecutor.sol",
+            "CookSwapExecutor"
+        );
+        const coreArtifact = await linkedArtifact(context, "src/CookCore.sol", "CookCore");
+        const factoryArtifact = await linkedArtifact(context, "src/CookFactory.sol", "CookFactory");
+        const sequenceArtifact = await readArtifact(
+            "src/deployment/CookSequenceDeployer.sol",
+            "CookSequenceDeployer"
+        );
+        const sequenceContract = new Contract(
+            plan.sequenceDeployer,
+            sequenceArtifact.abi,
+            wallet
+        );
 
-    const executorInitCode = await transactionInitCode(
-        executorArtifact.artifact,
-        executorArtifact.bytecode,
-        [plan.core, config.poolManager]
-    );
-    await ensureSequencedContract(
-        context,
-        sequenceContract,
-        "executor",
-        "CookSwapExecutor",
-        plan.executor,
-        1,
-        executorInitCode
-    );
-    const coreInitCode = await transactionInitCode(coreArtifact.artifact, coreArtifact.bytecode, [
-        plan.factory,
-        config.poolManager,
-        plan.executor,
-        config.platformBeneficiary
-    ]);
-    await ensureSequencedContract(
-        context,
-        sequenceContract,
-        "core",
-        "CookCore",
-        plan.core,
-        2,
-        coreInitCode
-    );
-    const factoryInitCode = await transactionInitCode(
-        factoryArtifact.artifact,
-        factoryArtifact.bytecode,
-        [
+        const executorInitCode = await transactionInitCode(
+            executorArtifact.artifact,
+            executorArtifact.bytecode,
+            [plan.core, config.poolManager]
+        );
+        await ensureSequencedContract(
+            context,
+            sequenceContract,
+            "executor",
+            "CookSwapExecutor",
+            plan.executor,
+            1,
+            executorInitCode
+        );
+        const coreInitCode = await transactionInitCode(coreArtifact.artifact, coreArtifact.bytecode, [
+            plan.factory,
+            config.poolManager,
+            plan.executor
+        ]);
+        await ensureSequencedContract(
+            context,
+            sequenceContract,
+            "core",
+            "CookCore",
             plan.core,
-            assetRegistry,
-            config.nativeIssuanceFee,
-            config.platformBeneficiary
-        ]
-    );
-    await ensureSequencedContract(
-        context,
-        sequenceContract,
-        "factory",
-        "CookFactory",
-        plan.factory,
-        3,
-        factoryInitCode
-    );
+            2,
+            coreInitCode
+        );
+        const factoryInitCode = await transactionInitCode(
+            factoryArtifact.artifact,
+            factoryArtifact.bytecode,
+            [
+                plan.core,
+                assetRegistry,
+                config.nativeIssuanceFee,
+                config.issuanceFeeRecipient,
+                config.tradeFeeRecipient
+            ]
+        );
+        await ensureSequencedContract(
+            context,
+            sequenceContract,
+            "factory",
+            "CookFactory",
+            plan.factory,
+            3,
+            factoryInitCode
+        );
 
-    await verifySystem(
-        context,
-        plan,
-        {
-            executor: executorArtifact.artifact,
-            core: coreArtifact.artifact,
-            factory: factoryArtifact.artifact
-        },
-        assetRegistry
-    );
-    state.status = "complete";
-    state.completedAt = new Date().toISOString();
-    state.hookFlags = "0x2fcc";
-    state.assetRegistry = assetRegistry;
-    state.system = {
-        sequenceDeployer: plan.sequenceDeployer,
-        executor: plan.executor,
-        core: plan.core,
-        factory: plan.factory
-    };
-    state.creationCodeHashes = {
-        executor: keccak256(executorInitCode),
-        core: keccak256(coreInitCode),
-        factory: keccak256(factoryInitCode)
-    };
-    await checkpoint(outputPath, state);
-    console.log(`Deployment verified. Manifest: ${outputPath}`);
-    return state;
+        state.currentFeeRecipients = await verifySystem(
+            context,
+            plan,
+            {
+                executor: executorArtifact.artifact,
+                core: coreArtifact.artifact,
+                factory: factoryArtifact.artifact
+            },
+            assetRegistry
+        );
+        state.status = "complete";
+        state.completedAt = new Date().toISOString();
+        state.hookFlags = "0x2fcc";
+        state.assetRegistry = assetRegistry;
+        state.system = {
+            sequenceDeployer: plan.sequenceDeployer,
+            executor: plan.executor,
+            core: plan.core,
+            factory: plan.factory
+        };
+        state.creationCodeHashes = {
+            executor: keccak256(executorInitCode),
+            core: keccak256(coreInitCode),
+            factory: keccak256(factoryInitCode)
+        };
+        await checkpoint(outputPath, state);
+        console.log(`Deployment verified. Manifest: ${outputPath}`);
+        return state;
+    } finally {
+        if (providedProvider == null) await provider.destroy();
+    }
 }
 
 function parseArguments(argv) {

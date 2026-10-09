@@ -2,6 +2,7 @@
 pragma solidity 0.8.26;
 
 import { ICookCore } from "./interfaces/ICookCore.sol";
+import { ICookFactory } from "./interfaces/ICookFactory.sol";
 import { ICookCoreIssuance } from "./interfaces/ICookCoreIssuance.sol";
 import { ICookCoreSwapCallbacks } from "./interfaces/ICookCoreSwapCallbacks.sol";
 import { ICookCoreTokenCallbacks } from "./interfaces/ICookCoreTokenCallbacks.sol";
@@ -41,7 +42,6 @@ contract CookCore is ICookCore, ICookCoreIssuance, ICookCoreSwapCallbacks, ICook
     address public immutable override factory;
     address public immutable override poolManager;
     address public immutable override swapExecutor;
-    address public immutable override platformBeneficiary;
 
     mapping(address token => CookTypes.MarketState) internal _markets;
     mapping(address token => CookTypes.AccountingState) internal _accounting;
@@ -70,20 +70,13 @@ contract CookCore is ICookCore, ICookCoreIssuance, ICookCoreSwapCallbacks, ICook
         _entered = false;
     }
 
-    constructor(
-        address factory_,
-        address poolManager_,
-        address swapExecutor_,
-        address platformBeneficiary_
-    ) {
-        if (
-            factory_ == address(0) || poolManager_ == address(0) || swapExecutor_ == address(0)
-                || platformBeneficiary_ == address(0)
-        ) revert InvalidMarketConfiguration();
+    constructor(address factory_, address poolManager_, address swapExecutor_) {
+        if (factory_ == address(0) || poolManager_ == address(0) || swapExecutor_ == address(0)) {
+            revert InvalidMarketConfiguration();
+        }
         factory = factory_;
         poolManager = poolManager_;
         swapExecutor = swapExecutor_;
-        platformBeneficiary = platformBeneficiary_;
     }
 
     function registerMarket(RegisterMarketParams calldata params) external override {
@@ -348,7 +341,7 @@ contract CookCore is ICookCore, ICookCoreIssuance, ICookCoreSwapCallbacks, ICook
         );
     }
 
-    function claimPlatformIncome(address token)
+    function claimPlatformTradeFees(address token)
         external
         override
         nonReentrant
@@ -360,7 +353,7 @@ contract CookCore is ICookCore, ICookCoreIssuance, ICookCoreSwapCallbacks, ICook
             pairedAssetLiability[market_.pairedAsset],
             token,
             market_.pairedAsset,
-            platformBeneficiary,
+            ICookFactory(factory).tradeFeeRecipient(),
             CookTypes.Purpose.Platform,
             uint40(block.timestamp)
         );

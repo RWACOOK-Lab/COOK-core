@@ -18,22 +18,32 @@
 }
 ```
 
-各数据源应使用自己的部署区块。`poolManagerStartBlock` 使用 Factory 部署区块即可，因为此前不可能存在 COOK 市场；不要使用共享 PoolManager 自身的早期部署区块，否则会扫描大量无关 V4 事件。为兼容简单配置，也可以只提供一个 `startBlock` 作为所有字段的回退值。
+各数据源应使用自己的部署区块。`poolManagerStartBlock` 使用 Factory 部署区块即可，因为此前不可能存在 COOK 市场；不要使用共享 PoolManager 自身的早期部署区块，否则会扫描大量无关 V4 事件。四个起始区块均须明确提供。
 
 ```bash
-npm run prepare:manifest -- --config config/bsc.json
 npm run check
+npm run prepare:manifest -- --config config/bsc.json
+npm run codegen
+npm run build
 ```
 
-正式 COOK 部署报告含 `contracts.*.address`、`deployedAtBlock` 和 `configuration.poolManager` 时，可直接生成：
+只接受已完成且验证通过的 `schemaVersion: 3` COOK 部署报告。报告须含 `contracts.cookFactory/cookCore/assetRegistry` 的地址与 `deployedAtBlock`、当前 `contracts.assetRegistry.admin`，以及 `configuration.poolManager/issuanceFeeRecipient/tradeFeeRecipient`、`currentFeeRecipients.issuanceFeeRecipient/tradeFeeRecipient` 和 `verification.feeRecipientsVerified: true` 和 `verification.assetRegistryAdminVerified: true`。configuration 记录初始收款人，currentFeeRecipients 记录报告生成时链上当前值；Registry admin 字段同样为当前值。合法换址和管理员转让后允许与初始部署账户不同：
 
 ```bash
 npm run prepare:manifest -- \
   --deployment ../deployments/core/deployment.json \
   --network bsc
+npm run codegen
+npm run build
 ```
 
-渲染脚本拒绝零地址、非法地址、负数区块、未完成或验证失败的部署报告、已知网络与 chain ID 不匹配以及未解析模板值。只有本地旧 fixture 没有 `verification` 时才可显式添加 `--allow-unverified`；正式部署不得使用该开关。
+`--deployment` 仅支持已明确绑定 chain ID 的 `bsc` / `sepolia`，未知网络会被拒绝。
+`--config` 的网络从 JSON 读取，不能同时传 `--network`。四个选项均支持 `--option=value`；
+未知选项、缺少选项值和空输出路径会在读取配置或写文件前失败，避免误用测试配置覆盖正式 manifest。
+自定义 `--output` 只允许根目录下的文件名或同目录绝对路径；嵌套和外部目录会在写入前拒绝。
+manifest 的 `file` 引用相对其所在目录解析，因此应与 schema、ABI 和 mapping 保持共同根目录。
+
+渲染脚本拒绝零地址、非法地址、负数区块、未完成或验证失败的部署报告、已知网络与 chain ID 不匹配以及未解析模板值。旧报告 schema、旧 `config` / 合约字段和缺少验证记录的报告不被接受。测试统一使用独立的 `tests/manifest.fixture.json`，通过 `npm run check` 完成，不读取旧部署地址；该命令生成独立的 `subgraph.fixture.yaml`，Matchstick 只读取该测试 manifest，测试构建写入 `build/fixture/`；部署用 `subgraph.yaml` 保持不变。
 
 ## 2. 部署
 
@@ -46,13 +56,45 @@ npx graph deploy <SUBGRAPH_SLUG> subgraph.yaml --version-label <VERSION>
 
 部署后先检查：
 
-1. `Protocol(id: "COOK")` 的 Factory、Core、Registry、PoolManager、SwapExecutor 和 platform beneficiary 与发布清单一致；
+1. `Protocol(id: "COOK")` 的 Factory、Core、Registry、PoolManager、SwapExecutor、issuanceFeeRecipient 和 tradeFeeRecipient 与发布清单一致；
 2. `registeredAssetCount` 与链上 Registry 当前状态一致；
 3. 最新 Market 的 token、paired asset、poolId 和权重与 Core 一致；
 4. 最近一笔用户交易同时存在 `Swap` 和 `PoolSwap`；
 5. Subgraph 的 indexed block 已越过验证用交易区块。
 
 ## 3. GraphQL 查询
+
+### 全局收款人、发行费账本与换址历史
+
+```graphql
+query FeeRecipients {
+  protocol(id: "COOK") {
+    issuanceFeeRecipient
+    tradeFeeRecipient
+    nativeIssuanceFee
+    nativeIssuanceFeesAccrued
+    cumulativeIssuanceFeesClaimed
+    feeRecipientChanges(orderBy: blockNumber, orderDirection: desc) {
+      feeType
+      previousRecipient
+      newRecipient
+      transactionHash
+      logIndex
+      blockNumber
+      timestamp
+    }
+  }
+  issuanceFeeClaims(orderBy: blockNumber, orderDirection: desc) {
+    beneficiary
+    amount
+    transactionHash
+    logIndex
+    blockNumber
+  }
+}
+```
+
+发行费由 Factory 的当前 `issuanceFeeRecipient` 调用 `claimIssuanceFees()` 领取；平台交易费可由任何人调用 `Core.claimPlatformTradeFees(token)`，但只支付给 Factory 的当前 `tradeFeeRecipient`。各自当前收款人调用对应 setter 一步换址，未领取费用随新地址；Subgraph 用于展示，发交易前须从 Factory 实时核对地址。
 
 ### 白名单资产选择器
 
@@ -241,7 +283,7 @@ query RegistryHistory($asset: Bytes!) {
 - `Factory.nativeIssuanceFee()`、`creatorNonce()`、`previewCreation()`；
 - `Core.previewExactInput()`、`buybackBounds()`、`pendingHolderDividends()`；
 - `Core.consultTwap()`、`observation()`、`accounting()` 和 `pairedAssetLiability()`；
-- `Factory.nativePlatformFeesAccrued()`；
+- `Factory.nativeIssuanceFeesAccrued()`、`issuanceFeeRecipient()`、`tradeFeeRecipient()`；
 - PoolManager/StateView 的当前 slot0（执行或风控依赖当前价格时）；
 - ERC-20 balance/allowance（用于交易前校验时）；
 - deadline、slippage 和 `sqrtPriceLimitX96`。

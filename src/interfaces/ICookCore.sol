@@ -159,7 +159,7 @@ interface ICookCore {
         external
         returns (uint256 pairedRevenue, uint256 memeRevenue);
     function claimDevIncome(address token) external returns (uint256 amount);
-    function claimPlatformIncome(address token) external returns (uint256 amount);
+    function claimPlatformTradeFees(address token) external returns (uint256 amount);
     function claimCreatorIncome(address token)
         external
         returns (uint256 pairedAmount, uint256 memeAmount);
@@ -191,6 +191,5 @@ interface ICookCore {
     function factory() external view returns (address);
     function poolManager() external view returns (address);
     function swapExecutor() external view returns (address);
-    function platformBeneficiary() external view returns (address);
     function pairedAssetLiability(address pairedAsset) external view returns (uint256);
 }

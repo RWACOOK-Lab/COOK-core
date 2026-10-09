@@ -1,6 +1,6 @@
 # T02 Sepolia Anvil Fork 全生命周期演练说明
 
-> 当前流程已按 [D08 Creator 初始 LP 收益权](../specs/d08-creator-lp-rewards.md) 更新。`make t02-fork` 执行下述双市场、多角色、带结构化证据的完整演练；单市场快速 fork 回归使用 `make d08-fork`。
+> 当前流程已同步 [D08 Creator 初始 LP 收益权](../specs/d08-creator-lp-rewards.md)与两类手续费收款地址独立换址。`make t02-fork` 执行下述双市场、多角色、带结构化证据的完整演练；单市场快速 fork 回归使用 `make d08-fork`。
 
 本文定义 T02 的可重现流程、独立数值公式和验收标准。文档不依赖某次运行的区块号、
 合约地址或交易 hash；每次运行的实际数据由脚本写入 `deployments/` 下的时间戳目录。
@@ -33,7 +33,7 @@ T02 要证明以下内容可以在真实 Sepolia V4 状态的本地副本上组�
 4. 多用户买入、卖出、转账及分红权益结算。
 5. 多 Holder 在持仓改变前后的精确整数分红。
 6. 多个全区间、活跃窄区间和非活跃区间 LP 的收益、NFT 转移和退出。
-7. Dev/平台收益的精确分配、固定收款人和跨市场隔离。
+7. 固定 Dev、独立发行费/平台交易费地址的精确分配、各自换址、历史未领与未来收入归新地址，以及跨市场隔离。
 8. 回购的预演/实执一致、供应销毁、预算/负债变化和多窗口收入刷新规则。
 9. Core 资产背书、Executor 零留存及所有失败路径的原子性。
 
@@ -42,6 +42,9 @@ T02 要证明以下内容可以在真实 Sepolia V4 状态的本地副本上组�
 Runner 首先读取运行时最新 Sepolia 区块，再使用显式 block number 启动 Anvil。这使单次运行的
 fork 基线固定，同时下一次运行仍会使用新的最新区块。显式设置 `T02_FORK_BLOCK` 时，Runner 使用
 该区块，以便重放同一链状态。
+
+校验原始 fork 状态后，演练将本地时间推进到下一个整点，每个普通区块固定增加 1 秒。
+释放窗口和回购场景使用显式下一块时间戳推进时间，避免 RPC 延迟造成初始交易跨小时而误报。
 
 安全门禁：
 
@@ -55,6 +58,7 @@ fork 基线固定，同时下一次运行仍会使用新的最新区块。显式
 - 生命周期 signer 在 `eth_estimateGas` 结果上增加 20% 或至少 30,000 gas 的广播余量。Holder/LP/
   回购路径依赖出块时间，估算块与实际出块进入不同执行分支时，不允许用零余量 gas limit 造成
   偶发 out-of-gas。
+- 生命周期 provider 复用部署器的代理、请求超时和取消处理，并在成功或异常退出时释放连接。
 
 ## 3. 环境和产物
 
@@ -65,7 +69,7 @@ SEPOLIA_RPC_URL=<rpc>
 SEPOLIA_DEPLOYER_PRIVATE_KEY=<private-key>
 ```
 
-工具链要求：Foundry 1.8.3、Solc 0.8.26、Cancun EVM、Node.js 与锁定的 ethers 版本。部署者在
+工具链要求：Foundry 1.8.3、Solc 0.8.26、Cancun EVM、Node.js ≥20.18.1 与锁定的依赖版本。部署者在
 fork 点默认至少持有 `0.1 ETH`；可用 `T02_MIN_DEPLOYER_BALANCE_WEI` 调整预检门槛，实际交易仍需足够的 fork 内 gas。
 
 每次运行创建：
@@ -88,7 +92,7 @@ deployments/t02-sepolia-fork/<UTC timestamp>/
 
 ### 4.1 网络预检
 
-脚本校验 chain ID、fork block/hash、PoolManager runtime hash、部署者余额及 22 个本地角色账户的
+脚本校验 chain ID、fork block/hash、PoolManager runtime hash、部署者余额及 25 个本地角色账户的
 初始状态。
 
 ### 4.2 测试资产与库
@@ -103,7 +107,7 @@ Executor/Core/Factory 在构造参数中互相引用，Core 地址还必须包�
 部署器先部署 CookCreate2Factory，挖掘 SequenceDeployer salt，预测前三个 CREATE 地址，然后依次
 部署 Executor、Core 和 Factory。
 
-部署后校验所有 immutable 绑定、Registry、PoolManager、平台地址、发行费及 Hook 权限位。
+部署后校验所有 immutable 绑定、Registry、PoolManager、两个独立初始收款地址、发行费及 Hook 权限位。
 
 ## 5. 双市场和角色
 
@@ -119,9 +123,13 @@ Executor/Core/Factory 在构造参数中互相引用，Core 地址还必须包�
 
 两个 Token 和 Pool ID 必须不同，任一市场的交易、领取或回购不得修改另一市场的用途账。
 
-22 个本地角色包括两个创建者、两个首买者、多个交易者、五个显式 Holder、四个 LP、
-两个 Dev、平台、三个回购 Keeper 和 observer。部署者向每个角色转账 `0.01 ETH` 和
+25 个本地角色包括两个创建者、两个首买者、多个交易者、五个显式 Holder、四个 LP、
+两个 Dev、初始/新发行费收款人、初始/新交易费收款人、三个回购 Keeper 和 observer。部署者向每个角色转账 `0.01 ETH` 和
 `500 mockSPCX`。所有分发都是普通本地交易，不直接改写余额 storage。
+
+启动器不使用 Bash 整数比较 wei，也不重复查询最新公共链余额；生命周期脚本以 BigInt 校验所选 fork 区块的真实余额，避免大余额溢出和历史区块余额不一致。
+
+两个市场在交易费地址换址前均已产生非零历史费用；换址不改变它们的账本，换址后两市场继续产生新费用，最后统一由新地址领取。该流程复用既有交易，不增加账户或交易数量。
 
 ## 6. 交易费的独立参考计算
 
@@ -178,6 +186,8 @@ independent expected
 
 领取后 pending 必须为零。每个窗口还要汇总“所有 Holder 的 expected 之和”与“实际余额增量之和”，
 两者必须精确相等。晚进入者不得领取进入之前的收益，转出者仍保留转出前已获得收益。
+半窗口转账后还会立即检查晚进入者 pending 为零，并用转账前余额、账户状态和独立计算的
+新 index 验证转出者的 claimable、余数及双方 checkpoint，避免参考模型信任错误的转账后状态。
 
 ## 8. 多 LP 验证
 
@@ -231,11 +241,14 @@ Dev 配对资产领取由无关 Keeper 触发，但资产必须只进入创建�
 - 两市场分别领取后 claimable 归零；
 - 重复领取必须回滚 `NothingToClaim()`。
 
-平台 paired 收益同样可由 Keeper 触发，两市场到账总和必须等于两个 platform claimable 之和。
-原生发行费只能由平台账户领取：无关账户必须回滚 `Unauthorized()`，平台领取时必须满足：
+平台 paired 收益由 Keeper 调用 `claimPlatformTradeFees(token)`，只付给 Factory 当前交易费收款人。两市场到账总和必须等于两个 platform claimable 之和，旧地址及 Keeper 余额不增加。
+
+演练在收费后分别执行 `setIssuanceFeeRecipient` 和 `setTradeFeeRecipient`，验证当前收款人可一步转让、Changed 事件、新地址即时生效、另一个角色不受影响、旧地址失权以及新地址可继续修改。零地址、跨角色或旧角色调用必须得到指定错误。换址保留历史未领账本，换址后再创建/交易产生新费用，并把两类历史和未来费用分别支付给对应新地址。
+
+原生发行费只能由当前发行费收款人调用 `claimIssuanceFees()`：无关或旧地址必须回滚 `Unauthorized()`。领取事件的 beneficiary 必须为新发行费收款人，领取时满足：
 
 ```text
-native balance delta + transaction gas fee == nativePlatformFeesAccrued before claim
+native balance delta + transaction gas fee == nativeIssuanceFeesAccrued before claim
 ```
 
 ## 10. 多轮回购验证
@@ -279,7 +292,9 @@ liabilityBefore - liabilityAfter == buyback spent + same-receipt LP donation
 - Dev 零地址；
 - 同一收入快照的第三次回购；
 - 已清空 Dev 账本的重复领取；
-- 无关账户试图领取原生平台费。
+- 无关或已失权账户试图领取原生发行费；
+- 跨角色或旧角色试图更改收款地址；
+- 当前角色试图将收款地址设为零。
 
 每个预期失败保存 revert data 和解析后的 custom error；需要验证原子性的场景还必须对比失败前后状态。
 
@@ -325,7 +340,7 @@ raw logs / parsed events
 4. 所有数值断言 `passed == true`。
 5. 多 Holder 三个领取窗口的逐人/合计 expected 与 actual 精确一致。
 6. 多 LP 的历史收益隔离、比例、活跃性、NFT 转移和退出断言全部成立。
-7. Creator 发行仓位收益只归创建者，且两市场的 Dev/平台和用途账本无串账。
+7. Creator 发行仓位收益只归创建者，且两市场的 Dev/平台和用途账本无串账；发行费、交易费两个新收款人继承修改权与全部历史未领/未来收入。
 8. 回购预演、事件、账本、负债、供应量及收入刷新门禁全部一致。
 9. 终态资产背书和 Executor 零留存成立。
 

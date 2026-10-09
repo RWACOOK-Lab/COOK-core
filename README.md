@@ -15,20 +15,25 @@ COOK Smart Contract
 
 P0 实验验证已经完成。`src/experiments`、`src/mocks` 和对应测试用于证明 V4 结算、部分成交收费、发行数值、小时奖励与观察模型；它们不是正式部署清单，其中 mock 只用于测试。
 
-## 品牌迁移
+## 手续费收款与权限
 
-本仓库的品牌标识已统一为 COOK。该迁移同时重命名 Solidity 合约、正式接口、ABI、事件字段、部署脚本、环境变量和测试资产符号，例如 `CookCore`、`ICookCore`、`CookToken` 及 `cookFee`。
+Factory 分别保存全局 `issuanceFeeRecipient` 和 `tradeFeeRecipient`，可以相同或不同。发行费全部归前者；平台的股票交易费 10% 分成归后者。各自当前收款人调用对应 setter 一步转让地址，新地址立即接管修改权及全部未领取和未来收入。换址不改变费率、分账或 Dev、Holder、Creator 权益。
 
-这是一项**破坏性 ABI 与部署字节码变更**：旧客户端、ABI、确定性部署地址和已部署合约不能与新的 COOK 产物混用；发布 COOK 时应按新的部署器和 ABI 重新部署并更新所有集成方。
+合约尚未正式上线；仓库统一使用当前接口及部署配置，不保留旧接口或兼容分支。TO-MM 交付资料标为 `not_deployed`，公共网络地址和交易证据留待实际部署填写。
 
-环境安排：本地使用 Anvil，T02 在启动时最新 Ethereum Sepolia（chain ID 11155111）及其官方 Uniswap V4 fork 上演练，生产目标为 BSC。P0/G1、I01–I11 及 T02–T04 已完成；联调方从[V1 合约联调手册](docs/integration/v1-contract-integration.md)和 `abi/` 开始。下一步是 T05 与 G2；D01 真实 Stove 接入与 D06 部署实参仍按计划留在 P2。
+环境安排：本地使用 Anvil，T02 在启动时最新 Ethereum Sepolia（chain ID 11155111）及其官方 Uniswap V4 fork 上演练，生产目标为 BSC。P0/G1、I01–I11 及 T02–T04 的历史验收已完成；本轮手续费收款变更已通过全部相关门禁，结果见 [I11 验收](docs/implementation/i11-integration-handoff.md)。联调方从[V1 合约联调手册](docs/integration/v1-contract-integration.md)和 `abi/` 开始。下一步是 T05 与 G2；D01 真实 Stove 接入与 D06 部署实参仍按计划留在 P2。
 
 ## 本地验证
 
 ```bash
 make deps
-make test
+make fmt
+make lint
+make build
 make abi
+make abi-check
+make deploy-test
+make test
 make anvil-smoke
 make t02-fork
 make d08-fork
@@ -42,8 +47,8 @@ make deploy-core
 make stove-assets
 ```
 
-一份 YAML 只描述一条链。chain ID、RPC 环境变量名、V4 PoolManager/hash、发行费和平台地址
-都在 YAML 中明确配置；生产 Registry 由部署器自动创建并输出地址。部署后编辑
+一份 YAML 只描述一条链。chain ID、RPC 环境变量名、V4 PoolManager/hash、发行费和两个初始收款地址
+都在 YAML schema 2 中明确配置（`initialization.issuanceFeeRecipient` / `initialization.tradeFeeRecipient`）；生产 Registry 由部署器自动创建并输出地址。部署后编辑
 `deploy/stove-assets.json`，通过 `make stove-assets` 批量注册或移除股票 Token。RPC URL 和私钥
 只保留在 `.env`。
 

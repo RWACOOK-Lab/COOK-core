@@ -1,0 +1,11 @@
+{
+  "network": "sepolia",
+  "factory": "0x0000000000000000000000000000000000000003",
+  "core": "0x0000000000000000000000000000000000000004",
+  "assetRegistry": "0x0000000000000000000000000000000000000007",
+  "poolManager": "0x0000000000000000000000000000000000000005",
+  "factoryStartBlock": 1,
+  "coreStartBlock": 1,
+  "registryStartBlock": 1,
+  "poolManagerStartBlock": 1
+}

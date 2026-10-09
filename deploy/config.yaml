@@ -1,11 +1,12 @@
 # One-chain COOK core deployment configuration.
 # To deploy another chain, edit or copy this file and replace every network,
 # V4 and initialization value. RPC URL and private key stay in .env.
-schemaVersion: 1
+schemaVersion: 2
 chainId: 11155111
 rpcUrlEnv: SEPOLIA_RPC_URL
 deployerPrivateKeyEnv: COOK_DEPLOYER_PRIVATE_KEY
 confirmations: 2
+rpcTimeoutMs: 30000
 output: deployments/core/deployment.json
 
 v4:
@@ -13,8 +14,9 @@ v4:
   poolManagerRuntimeHash: "0x09930125a49f5b95caf8052991cc14d1240dca8b43f42b899115b86867e4bce1"
 
 initialization:
-  # Immutable recipient of platform trade income and native issuance fees.
-  platformBeneficiary: "0x1111111111111111111111111111111111111111"
+  # Each current recipient may immediately transfer its own fee-receiving role.
+  issuanceFeeRecipient: "0x1111111111111111111111111111111111111111"
+  tradeFeeRecipient: "0x2222222222222222222222222222222222222222"
 
   # Native-token fee charged once per market creation, expressed in whole
   # native-token units (ETH on Sepolia, BNB on BSC), not raw wei.

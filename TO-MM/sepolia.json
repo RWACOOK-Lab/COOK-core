@@ -1,0 +1,205 @@
+{
+  "schemaVersion": 2,
+  "status": "complete",
+  "preparedDate": "2026-10-09",
+  "timezone": "Asia/Shanghai",
+  "network": "Ethereum Sepolia",
+  "chainId": 11155111,
+  "chainIdHex": "0xaa36a7",
+  "nativeCurrency": {
+    "symbol": "ETH",
+    "decimals": 18
+  },
+  "explorerUrl": "https://sepolia.etherscan.io",
+  "mainnetAddressesIncluded": false,
+  "deploymentRecordSource": "deployments/core/deployment.json",
+  "deploymentReportSchemaVersion": 3,
+  "checkedAt": "2026-10-09T14:48:10.194Z",
+  "checkedBlock": 11878024,
+  "checkedBlockHash": "0x818fcb5f66749d5ced297e7bac717b1c30f6092d2d0289d769a4ca1b46506f7e",
+  "contracts": {
+    "CookAssetRegistry": {
+      "address": "0xA65D804D41c036B30BD0F170f4dF51cDAB9979F5",
+      "abi": "abi/CookAssetRegistry.json",
+      "sourceVerification": "not_verified",
+      "runtimeKeccak256": "0x290d21a9eb37cb3686405b10af43816817f8e28d955a632b43f21b4cbd855b80",
+      "sourceVerificationCheckedAt": "2026-10-09T14:48:30.951Z"
+    },
+    "CookSwapExecutor": {
+      "address": "0x00C30056F75151326CB2Ad5730cD29602ecd2C6b",
+      "abi": "abi/CookSwapExecutor.json",
+      "sourceVerification": "not_verified",
+      "runtimeKeccak256": "0x3e803e3994842769eae0f15b5e41014a876671e23d9db2cffcb01a6859b10f47",
+      "sourceVerificationCheckedAt": "2026-10-09T14:48:27.598Z"
+    },
+    "CookCore": {
+      "address": "0x22C069BcDfad9C77ceA3aB2A881556e570432FcC",
+      "abi": "abi/CookCore.json",
+      "sourceVerification": "not_verified",
+      "runtimeKeccak256": "0x3cef673dc153e6b61c7838eb22f1197581a77d68a45ca2f8b53443635a83ce30",
+      "sourceVerificationCheckedAt": "2026-10-09T14:48:25.557Z"
+    },
+    "CookFactory": {
+      "address": "0xD860986532bF6a86886769a8535712fd7FDD709f",
+      "abi": "abi/CookFactory.json",
+      "sourceVerification": "not_verified",
+      "runtimeKeccak256": "0xc3479d3e1a3f99ba90a6c478ead5de732a39c010355f8afeb430ff96b43b73d8",
+      "sourceVerificationCheckedAt": "2026-10-09T14:48:29.219Z"
+    },
+    "CookToken": {
+      "address": "0x18f77EBb80e0C79de46c9c930BD47E86F0709C6F",
+      "abi": "abi/CookToken.json",
+      "sourceVerification": "not_verified",
+      "runtimeKeccak256": "0xc2c9ac3c8c668a62844f58d59d21f4e73893d66469e51168dd8198ccc5079ed6",
+      "sourceVerificationCheckedAt": "2026-10-09T14:48:33.392Z"
+    },
+    "PairedAsset": {
+      "address": "0xaBB9873Be59Fd615f2CCAEdB8cb268ef10Dec65c",
+      "abi": "abi/ERC20.json",
+      "decimals": 18,
+      "role": "SPCXs test ERC20 paired asset for the sample market; ERC20.json is a standard interface ABI.",
+      "sourceVerification": "not_verified",
+      "sourceVerificationCheckedAt": "2026-10-09T14:48:35.735Z",
+      "runtimeKeccak256": "0x41c4ecd60ff85737390f7735a56c93f783d9b211189eac62c69f11268e442d97"
+    },
+    "PoolManager": {
+      "address": "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543",
+      "sourceVerification": "verified",
+      "role": "Uniswap V4 singleton holding the sample pool.",
+      "runtimeKeccak256": "0x09930125a49f5b95caf8052991cc14d1240dca8b43f42b899115b86867e4bce1",
+      "sourceVerificationCheckedAt": "2026-10-09T14:48:38.300Z"
+    },
+    "PositionManager": {
+      "address": "0x429ba70129df741B2Ca2a85BC3A2a3328e5c09b4",
+      "abi": "abi/PositionManager.json",
+      "abiSource": "Current pinned dependency compiler artifact",
+      "sourceVerification": "verified",
+      "role": "External LP NFT and liquidity management.",
+      "runtimeKeccak256": "0xcffd746f78c2b50aafd19076bbe9c48f14446e5248fc5d76b9b4896610e51aab",
+      "sourceVerificationCheckedAt": "2026-10-09T14:48:39.991Z"
+    },
+    "Permit2": {
+      "address": "0x000000000022D473030F116dDEE9F6B43aC78BA3",
+      "abi": "abi/Permit2.json",
+      "abiSource": "Current pinned dependency IPermit2 interface",
+      "sourceVerification": "verified",
+      "role": "Funding authorization for external LP; not for Core swaps.",
+      "runtimeKeccak256": "0x96d9f5c3f0fb0423426b7f970186235b7347027f4e5c19c40c412b7d97fc3751",
+      "sourceVerificationCheckedAt": "2026-10-09T14:48:45.729Z"
+    },
+    "StateView": {
+      "address": "0xE1Dd9c3fA50EDB962E442f60DfBc432e24537E4C",
+      "abi": "abi/StateView.json",
+      "abiType": "IStateView interface",
+      "sourceVerification": "not_checked",
+      "role": "Official Sepolia pool-state read interface; source-verification status not checked in this run."
+    },
+    "WETH": {
+      "address": "0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14",
+      "sourceVerification": "verified",
+      "role": "Wrapped Sepolia ETH reference; not the paired asset for this sample market.",
+      "runtimeKeccak256": "0xc864e10689f2da18833652a3b075d43106e87f0f90d95ee64f6f0b33bc026083",
+      "sourceVerificationCheckedAt": "2026-10-09T14:48:43.527Z"
+    }
+  },
+  "sampleMarket": {
+    "token": "0x18f77EBb80e0C79de46c9c930BD47E86F0709C6F",
+    "name": "CookE2E261008T193611719ae01A",
+    "symbol": "COOKEA",
+    "decimals": 18,
+    "pairedAsset": "0xaBB9873Be59Fd615f2CCAEdB8cb268ef10Dec65c",
+    "pairedName": "Space Exploration Technologies",
+    "pairedSymbol": "SPCXs",
+    "pairedDecimals": 18,
+    "pairedRegistered": true,
+    "creator": "0xf771f3966F1bD174D8a9934153125b392689A1C4",
+    "devRecipient": "0xD22c8192eB0435a9804f66b4028798B9DCEbe234",
+    "poolId": "0x34457d3ce8f713fec43c6a3385956b67fae709c7368e654097b3e64d53869512",
+    "memeIsToken0": true,
+    "creationTx": "0x6570db612876aa1611a3c8ffc3fa849aaa16fa8382f51044267dd85558643350",
+    "creationBlock": 11872304,
+    "tradeFeeBps": 100,
+    "holderWeight": 30,
+    "buybackWeight": 20,
+    "devWeight": 10,
+    "initialSupplyRaw": "1000000000000000000000000000",
+    "totalSupplyRawAtCheckedBlock": "999911592326099864081257935",
+    "pairedIsTestAsset": true,
+    "poolKey": {
+      "currency0": "0x18f77EBb80e0C79de46c9c930BD47E86F0709C6F",
+      "currency1": "0xaBB9873Be59Fd615f2CCAEdB8cb268ef10Dec65c",
+      "fee": 0,
+      "tickSpacing": 60,
+      "hooks": "0x22C069BcDfad9C77ceA3aB2A881556e570432FcC"
+    },
+    "launchPosition": {
+      "tickLower": "-161160",
+      "tickUpper": "887220",
+      "salt": "0x5f3932bd159e210c74984840cdd8c1655423103d71ad29943bfd3e4cc2412aa5",
+      "liquidity": "316686850116798090930933",
+      "initialized": true
+    }
+  },
+  "feeRecipients": {
+    "issuanceFeeRecipient": "0x9a8bC2e91fbC6C96d17c7Deb391F42bcf6Ef466E",
+    "tradeFeeRecipient": "0x7889Ea484DD5ea1ba65eb4f8668839c7ddaB217c",
+    "canBeSame": true,
+    "configurationAuthority": "The current recipient can change only its own role.",
+    "updateMode": "single_transaction_immediate",
+    "zeroAddressAllowed": false,
+    "unclaimedAndFutureFeesTransfer": true,
+    "tradeRecipientAppliesToAllMarkets": true,
+    "issuanceClaim": "CookFactory.claimIssuanceFees()",
+    "platformTradeClaim": "CookCore.claimPlatformTradeFees(address)",
+    "issuanceAccruedGetter": "CookFactory.nativeIssuanceFeesAccrued()",
+    "recipientEvents": [
+      "IssuanceFeeRecipientChanged",
+      "TradeFeeRecipientChanged"
+    ]
+  },
+  "integration": {
+    "tradeTarget": "0x22C069BcDfad9C77ceA3aB2A881556e570432FcC",
+    "approveSpender": "0x00C30056F75151326CB2Ad5730cD29602ecd2C6b",
+    "buyFunction": "exactInput",
+    "sellFunction": "exactInput",
+    "quoteFunction": "previewExactInput",
+    "exactInputSelector": "0x987a7a8b",
+    "quoteSelector": "0x75adb519",
+    "amountType": "exact-input",
+    "partialFillPossible": true,
+    "nativeInputSupported": false,
+    "msgValueWei": "0",
+    "quoteAmountOutIsNet": true,
+    "graduation": "not_applicable",
+    "nativeIssuanceFeeWei": "10000000000000000"
+  },
+  "abiValidation": {
+    "source": "Current compiler implementation ABI exports; linked libraries and immutable values reconstructed and compared with Sepolia runtime. Third-party dependencies and interfaces checked against official deployed ABI signatures.",
+    "sourceArtifactCheck": "make abi-check passed on 2026-10-09",
+    "deployedRuntimeMatched": true,
+    "explorerVerifiedAbi": false,
+    "linkedLibraryRuntimesMatched": true
+  },
+  "sampleTransactions": [
+    {
+      "label": "buy",
+      "hash": "0x192585bee2c5adc864fe212789e3dfae6f3e1aa985e38274604d092b936dc4dc",
+      "receiptStatus": 1,
+      "blockNumber": 11872319
+    },
+    {
+      "label": "sell",
+      "hash": "0x908b6ca8510da786b752b523526b758b716c28633cdd07d8bad11c223496e868",
+      "receiptStatus": 1,
+      "blockNumber": 11872363
+    }
+  ],
+  "lp": {
+    "manager": "0x429ba70129df741B2Ca2a85BC3A2a3328e5c09b4",
+    "fundingAuthorization": "ERC20 -> Permit2 -> PositionManager",
+    "sampleTokenId": "40314",
+    "feeSharePercent": 30,
+    "sampleNftStatus": "burned",
+    "sampleNftTransferTransactionProvided": false
+  }
+}

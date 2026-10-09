@@ -46,3 +46,28 @@ test("compiled COOK interfaces keep project metadata entirely off-chain", () => 
     );
     assertMetadataBoundary(abis);
 });
+
+test("fee interfaces expose independent recipients without legacy aliases", async () => {
+    const names = async (file) => new Set(
+        JSON.parse(await readFile(file, "utf8"))
+            .filter((entry) => entry.type === "function")
+            .map((entry) => entry.name)
+    );
+    const factory = await names("abi/ICookFactory.json");
+    const core = await names("abi/ICookCore.json");
+    for (const name of ["issuanceFeeRecipient", "tradeFeeRecipient", "setIssuanceFeeRecipient", "setTradeFeeRecipient", "nativeIssuanceFeesAccrued", "claimIssuanceFees"]) {
+        assert.ok(factory.has(name), `missing Factory.${name}`);
+    }
+    assert.ok(core.has("claimPlatformTradeFees"));
+    for (const name of ["platformBeneficiary", "nativePlatformFeesAccrued", "claimNativePlatformFees", "claimPlatformIncome"]) {
+        assert.ok(!factory.has(name) && !core.has(name), `legacy alias ${name}`);
+    }
+});
+
+test("paired asset delivery exposes ERC20 transfers, approvals and metadata", async () => {
+    const abi = JSON.parse(await readFile("TO-MM/abi/ERC20.json", "utf8"));
+    const functions = new Set(abi.filter((entry) => entry.type === "function").map((entry) => entry.name));
+    for (const name of ["name", "symbol", "decimals", "totalSupply", "balanceOf", "allowance", "approve", "transfer", "transferFrom"]) {
+        assert.ok(functions.has(name), `missing paired-asset ${name}`);
+    }
+});

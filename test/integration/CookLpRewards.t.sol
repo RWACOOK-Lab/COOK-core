@@ -543,18 +543,18 @@ contract CookLpRewardsTest is PosmTestSetup {
     function _deploySystem() private returns (CookCore deployedCore, CookFactory deployedFactory) {
         bytes memory factoryInitCode = abi.encodePacked(
             type(CookFactory).creationCode,
-            abi.encode(HOOK_ADDRESS, address(registry), ISSUANCE_FEE, PLATFORM)
+            abi.encode(HOOK_ADDRESS, address(registry), ISSUANCE_FEE, PLATFORM, PLATFORM)
         );
         address predictedFactory =
             vm.computeCreate2Address(FACTORY_SALT, keccak256(factoryInitCode), address(this));
         CookSwapExecutor executor =
             new CookSwapExecutor(HOOK_ADDRESS, CorePoolManager(address(manager)));
         CookCore implementation =
-            new CookCore(predictedFactory, address(manager), address(executor), PLATFORM);
+            new CookCore(predictedFactory, address(manager), address(executor));
         vm.etch(HOOK_ADDRESS, address(implementation).code);
         deployedCore = CookCore(HOOK_ADDRESS);
         deployedFactory = new CookFactory{ salt: FACTORY_SALT }(
-            HOOK_ADDRESS, address(registry), ISSUANCE_FEE, PLATFORM
+            HOOK_ADDRESS, address(registry), ISSUANCE_FEE, PLATFORM, PLATFORM
         );
     }
 

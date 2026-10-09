@@ -1,0 +1,889 @@
+{
+  "schemaVersion": 3,
+  "status": "confirmed",
+  "network": "Ethereum Sepolia",
+  "chainId": 11155111,
+  "checkedAt": "2026-10-09T14:48:25.555Z",
+  "sampleToken": "0x18f77EBb80e0C79de46c9c930BD47E86F0709C6F",
+  "contracts": {
+    "PositionManager": "0x429ba70129df741B2Ca2a85BC3A2a3328e5c09b4",
+    "PoolManager": "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543",
+    "Permit2": "0x000000000022D473030F116dDEE9F6B43aC78BA3"
+  },
+  "summary": {
+    "transactionCount": 12,
+    "allReceiptsSuccessful": true,
+    "holderDividendClaimTransactionProvided": true,
+    "lpNftTokenIds": [
+      "40314"
+    ],
+    "lpEvidenceStatus": "confirmed",
+    "lpNftTransferTransactionProvided": false,
+    "collectedLpPairedRaw": "70446301554734"
+  },
+  "notes": [
+    "只包含新部署及同一样例市场的成功操作，未混入旧部署交易或 NFT。",
+    "创建者初始 LP 收益领取与普通持币者分红领取为不同操作。",
+    "PoolManager ModifyLiquidity 以 poolId 过滤；sender=CookCore 是协议初始仓位，sender=PositionManager 才是 NFT LP 仓位。",
+    "省略源码、原始 calldata/receipt 和 bytecode；保留解码调用、关键事件和资产转账。",
+    "LP 样例统一使用 NFT 40314，另一个集中区间仓位未打包；mint/increase 用 SETTLE_PAIR，collect/decrease/burn 用 TAKE_PAIR。",
+    "未查到 NFT 40314 在 mint 与 burn 之间向其他所有者转让的成功交易。"
+  ],
+  "transactions": [
+    {
+      "label": "creation",
+      "purpose": "创建新市场及初始单边 LP",
+      "hash": "0x6570db612876aa1611a3c8ffc3fa849aaa16fa8382f51044267dd85558643350",
+      "explorerUrl": "https://sepolia.etherscan.io/tx/0x6570db612876aa1611a3c8ffc3fa849aaa16fa8382f51044267dd85558643350",
+      "status": "success",
+      "receiptStatus": 1,
+      "blockNumber": 11872304,
+      "from": "0xf771f3966F1bD174D8a9934153125b392689A1C4",
+      "to": "0xD860986532bF6a86886769a8535712fd7FDD709f",
+      "nativeValueWei": "10000000000000000",
+      "decodedCall": {
+        "contract": "CookFactory",
+        "function": "createMarket",
+        "signature": "createMarket((address,string,string,uint256,uint256,uint16,uint8,uint8,uint8,address,uint160,uint160,uint256))",
+        "selector": "0x3bb7276e",
+        "parameters": {
+          "params": {
+            "pairedAsset": "0xaBB9873Be59Fd615f2CCAEdB8cb268ef10Dec65c",
+            "name": "CookE2E261008T193611719ae01A",
+            "symbol": "COOKEA",
+            "initialSupply": "1000000000000000000000000000",
+            "initialFdv": "100000000000000000000",
+            "tradeFeeBps": "100",
+            "holderWeight": "30",
+            "buybackWeight": "20",
+            "devWeight": "10",
+            "devRecipient": "0xD22c8192eB0435a9804f66b4028798B9DCEbe234",
+            "minimumInitialSqrtPriceX96": "25051626925482015834999705",
+            "maximumInitialSqrtPriceX96": "25129407528886286703935054",
+            "maximumTail": "1000000000000"
+          }
+        }
+      },
+      "events": [
+        {
+          "contract": "CookCore",
+          "address": "0x22C069BcDfad9C77ceA3aB2A881556e570432FcC",
+          "event": "MarketRegistered",
+          "arguments": {
+            "token": "0x18f77EBb80e0C79de46c9c930BD47E86F0709C6F",
+            "pairedAsset": "0xaBB9873Be59Fd615f2CCAEdB8cb268ef10Dec65c",
+            "poolId": "0x34457d3ce8f713fec43c6a3385956b67fae709c7368e654097b3e64d53869512"
+          }
+        },
+        {
+          "contract": "PoolManager",
+          "address": "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543",
+          "event": "Initialize",
+          "arguments": {
+            "id": "0x34457d3ce8f713fec43c6a3385956b67fae709c7368e654097b3e64d53869512",
+            "currency0": "0x18f77EBb80e0C79de46c9c930BD47E86F0709C6F",
+            "currency1": "0xaBB9873Be59Fd615f2CCAEdB8cb268ef10Dec65c",
+            "fee": "0",
+            "tickSpacing": "60",
+            "hooks": "0x22C069BcDfad9C77ceA3aB2A881556e570432FcC",
+            "sqrtPriceX96": "25090517227184151269467380",
+            "tick": "-161160"
+          }
+        },
+        {
+          "contract": "PoolManager",
+          "address": "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543",
+          "event": "ModifyLiquidity",
+          "arguments": {
+            "id": "0x34457d3ce8f713fec43c6a3385956b67fae709c7368e654097b3e64d53869512",
+            "sender": "0x22C069BcDfad9C77ceA3aB2A881556e570432FcC",
+            "tickLower": "-161160",
+            "tickUpper": "887220",
+            "liquidityDelta": "316686850116798090930933",
+            "salt": "0x5f3932bd159e210c74984840cdd8c1655423103d71ad29943bfd3e4cc2412aa5"
+          }
+        },
+        {
+          "contract": "CookFactory",
+          "address": "0xD860986532bF6a86886769a8535712fd7FDD709f",
+          "event": "MarketCreated",
+          "arguments": {
+            "token": "0x18f77EBb80e0C79de46c9c930BD47E86F0709C6F",
+            "pairedAsset": "0xaBB9873Be59Fd615f2CCAEdB8cb268ef10Dec65c",
+            "poolId": "0x34457d3ce8f713fec43c6a3385956b67fae709c7368e654097b3e64d53869512",
+            "creator": "0xf771f3966F1bD174D8a9934153125b392689A1C4",
+            "devRecipient": "0xD22c8192eB0435a9804f66b4028798B9DCEbe234",
+            "initialSupply": "1000000000000000000000000000",
+            "initialSqrtPriceX96": "25090517227184151269467380",
+            "initialTick": "-161160",
+            "liquidity": "316686850116798090930933",
+            "burnedTail": "578"
+          }
+        }
+      ],
+      "observedAssetTransfers": [
+        {
+          "asset": "0x18f77EBb80e0C79de46c9c930BD47E86F0709C6F",
+          "symbol": "COOKEA",
+          "from": "0x0000000000000000000000000000000000000000",
+          "to": "0xD860986532bF6a86886769a8535712fd7FDD709f",
+          "amountRaw": "1000000000000000000000000000"
+        },
+        {
+          "asset": "0x18f77EBb80e0C79de46c9c930BD47E86F0709C6F",
+          "symbol": "COOKEA",
+          "from": "0xD860986532bF6a86886769a8535712fd7FDD709f",
+          "to": "0x22C069BcDfad9C77ceA3aB2A881556e570432FcC",
+          "amountRaw": "999999999999999999999999422"
+        },
+        {
+          "asset": "0x18f77EBb80e0C79de46c9c930BD47E86F0709C6F",
+          "symbol": "COOKEA",
+          "from": "0x22C069BcDfad9C77ceA3aB2A881556e570432FcC",
+          "to": "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543",
+          "amountRaw": "999999999999999999999999422"
+        },
+        {
+          "asset": "0x18f77EBb80e0C79de46c9c930BD47E86F0709C6F",
+          "symbol": "COOKEA",
+          "from": "0xD860986532bF6a86886769a8535712fd7FDD709f",
+          "to": "0x0000000000000000000000000000000000000000",
+          "amountRaw": "578"
+        }
+      ]
+    },
+    {
+      "label": "settle",
+      "purpose": "结算初始 LP 仓位收益",
+      "hash": "0xf8c09a411fa3007d18be8620d10dc0f64be7d58fb4e5ccb9c3ddcb27923348d6",
+      "explorerUrl": "https://sepolia.etherscan.io/tx/0xf8c09a411fa3007d18be8620d10dc0f64be7d58fb4e5ccb9c3ddcb27923348d6",
+      "status": "success",
+      "receiptStatus": 1,
+      "blockNumber": 11872831,
+      "from": "0x7338cd0AB9FA16427c6423C0f0B01AfDB6Ca7ac9",
+      "to": "0x22C069BcDfad9C77ceA3aB2A881556e570432FcC",
+      "nativeValueWei": "0",
+      "decodedCall": {
+        "contract": "CookCore",
+        "function": "settleLaunchPosition",
+        "signature": "settleLaunchPosition(address)",
+        "selector": "0x6e2713ab",
+        "parameters": {
+          "token": "0x18f77EBb80e0C79de46c9c930BD47E86F0709C6F"
+        }
+      },
+      "events": [
+        {
+          "contract": "PoolManager",
+          "address": "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543",
+          "event": "ModifyLiquidity",
+          "arguments": {
+            "id": "0x34457d3ce8f713fec43c6a3385956b67fae709c7368e654097b3e64d53869512",
+            "sender": "0x22C069BcDfad9C77ceA3aB2A881556e570432FcC",
+            "tickLower": "-161160",
+            "tickUpper": "887220",
+            "liquidityDelta": "0",
+            "salt": "0x5f3932bd159e210c74984840cdd8c1655423103d71ad29943bfd3e4cc2412aa5"
+          }
+        },
+        {
+          "contract": "CookCore",
+          "address": "0x22C069BcDfad9C77ceA3aB2A881556e570432FcC",
+          "event": "CreatorRewardsAccrued",
+          "arguments": {
+            "token": "0x18f77EBb80e0C79de46c9c930BD47E86F0709C6F",
+            "pairedAmount": "62140819484440557",
+            "memeAmount": "0"
+          }
+        }
+      ],
+      "observedAssetTransfers": [
+        {
+          "asset": "0xaBB9873Be59Fd615f2CCAEdB8cb268ef10Dec65c",
+          "symbol": "SPCXs",
+          "from": "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543",
+          "to": "0x22C069BcDfad9C77ceA3aB2A881556e570432FcC",
+          "amountRaw": "62140819484440557"
+        }
+      ]
+    },
+    {
+      "label": "creatorClaim",
+      "purpose": "创建者领取初始 LP 收益",
+      "hash": "0xa3fda22d5be5205b1822f2d2dc0c33c84bd8870e166bc3c712ad4a152b1cd03d",
+      "explorerUrl": "https://sepolia.etherscan.io/tx/0xa3fda22d5be5205b1822f2d2dc0c33c84bd8870e166bc3c712ad4a152b1cd03d",
+      "status": "success",
+      "receiptStatus": 1,
+      "blockNumber": 11872854,
+      "from": "0xf771f3966F1bD174D8a9934153125b392689A1C4",
+      "to": "0x22C069BcDfad9C77ceA3aB2A881556e570432FcC",
+      "nativeValueWei": "0",
+      "decodedCall": {
+        "contract": "CookCore",
+        "function": "claimCreatorIncome",
+        "signature": "claimCreatorIncome(address)",
+        "selector": "0xa509bf55",
+        "parameters": {
+          "token": "0x18f77EBb80e0C79de46c9c930BD47E86F0709C6F"
+        }
+      },
+      "events": [
+        {
+          "contract": "CookCore",
+          "address": "0x22C069BcDfad9C77ceA3aB2A881556e570432FcC",
+          "event": "CreatorIncomeClaimed",
+          "arguments": {
+            "token": "0x18f77EBb80e0C79de46c9c930BD47E86F0709C6F",
+            "creator": "0xf771f3966F1bD174D8a9934153125b392689A1C4",
+            "pairedAmount": "62140819484440557",
+            "memeAmount": "0"
+          }
+        }
+      ],
+      "observedAssetTransfers": [
+        {
+          "asset": "0xaBB9873Be59Fd615f2CCAEdB8cb268ef10Dec65c",
+          "symbol": "SPCXs",
+          "from": "0x22C069BcDfad9C77ceA3aB2A881556e570432FcC",
+          "to": "0xf771f3966F1bD174D8a9934153125b392689A1C4",
+          "amountRaw": "62140819484440557"
+        }
+      ]
+    },
+    {
+      "label": "holderClaim",
+      "purpose": "持币者领取分红",
+      "hash": "0x1133ef7c04f377b446bd742ad11263cbbf2e9841f0eb90aa078da039b41f5fd9",
+      "explorerUrl": "https://sepolia.etherscan.io/tx/0x1133ef7c04f377b446bd742ad11263cbbf2e9841f0eb90aa078da039b41f5fd9",
+      "status": "success",
+      "receiptStatus": 1,
+      "blockNumber": 11872898,
+      "from": "0xf771f3966F1bD174D8a9934153125b392689A1C4",
+      "to": "0x18f77EBb80e0C79de46c9c930BD47E86F0709C6F",
+      "nativeValueWei": "0",
+      "decodedCall": {
+        "contract": "CookToken",
+        "function": "claimDividends",
+        "signature": "claimDividends()",
+        "selector": "0x668038e0",
+        "parameters": {}
+      },
+      "events": [
+        {
+          "contract": "CookCore",
+          "address": "0x22C069BcDfad9C77ceA3aB2A881556e570432FcC",
+          "event": "HolderDividendsClaimed",
+          "arguments": {
+            "token": "0x18f77EBb80e0C79de46c9c930BD47E86F0709C6F",
+            "holder": "0xf771f3966F1bD174D8a9934153125b392689A1C4",
+            "amount": "13045138282935031"
+          }
+        }
+      ],
+      "observedAssetTransfers": [
+        {
+          "asset": "0xaBB9873Be59Fd615f2CCAEdB8cb268ef10Dec65c",
+          "symbol": "SPCXs",
+          "from": "0x22C069BcDfad9C77ceA3aB2A881556e570432FcC",
+          "to": "0xf771f3966F1bD174D8a9934153125b392689A1C4",
+          "amountRaw": "13045138282935031"
+        }
+      ]
+    },
+    {
+      "label": "buyback",
+      "purpose": "执行协议回购销毁",
+      "hash": "0x9a6cb6203426025567d9111df04ae1dde409ae4110fcd5786f889b3bf3c91fe8",
+      "explorerUrl": "https://sepolia.etherscan.io/tx/0x9a6cb6203426025567d9111df04ae1dde409ae4110fcd5786f889b3bf3c91fe8",
+      "status": "success",
+      "receiptStatus": 1,
+      "blockNumber": 11872718,
+      "from": "0x7338cd0AB9FA16427c6423C0f0B01AfDB6Ca7ac9",
+      "to": "0x22C069BcDfad9C77ceA3aB2A881556e570432FcC",
+      "nativeValueWei": "0",
+      "decodedCall": {
+        "contract": "CookCore",
+        "function": "executeBuyback",
+        "signature": "executeBuyback(address)",
+        "selector": "0xc451a32a",
+        "parameters": {
+          "token": "0x18f77EBb80e0C79de46c9c930BD47E86F0709C6F"
+        }
+      },
+      "events": [
+        {
+          "contract": "PoolManager",
+          "address": "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543",
+          "event": "Swap",
+          "arguments": {
+            "id": "0x34457d3ce8f713fec43c6a3385956b67fae709c7368e654097b3e64d53869512",
+            "sender": "0x00C30056F75151326CB2Ad5730cD29602ecd2C6b",
+            "amount0": "30834400503805652492374",
+            "amount1": "-4281090284954197",
+            "sqrtPriceX96": "29522002359509236977719171",
+            "liquidity": "367543466945900391694222",
+            "tick": "-157907",
+            "fee": "0"
+          }
+        },
+        {
+          "contract": "CookCore",
+          "address": "0x22C069BcDfad9C77ceA3aB2A881556e570432FcC",
+          "event": "BuybackExecuted",
+          "arguments": {
+            "token": "0x18f77EBb80e0C79de46c9c930BD47E86F0709C6F",
+            "caller": "0x7338cd0AB9FA16427c6423C0f0B01AfDB6Ca7ac9",
+            "spent": "4281090284954197",
+            "burned": "30834400503805652492374",
+            "remainingBudget": "38529812564587777"
+          }
+        }
+      ],
+      "observedAssetTransfers": [
+        {
+          "asset": "0xaBB9873Be59Fd615f2CCAEdB8cb268ef10Dec65c",
+          "symbol": "SPCXs",
+          "from": "0x22C069BcDfad9C77ceA3aB2A881556e570432FcC",
+          "to": "0x00C30056F75151326CB2Ad5730cD29602ecd2C6b",
+          "amountRaw": "4281090284954197"
+        },
+        {
+          "asset": "0xaBB9873Be59Fd615f2CCAEdB8cb268ef10Dec65c",
+          "symbol": "SPCXs",
+          "from": "0x00C30056F75151326CB2Ad5730cD29602ecd2C6b",
+          "to": "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543",
+          "amountRaw": "4281090284954197"
+        },
+        {
+          "asset": "0x18f77EBb80e0C79de46c9c930BD47E86F0709C6F",
+          "symbol": "COOKEA",
+          "from": "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543",
+          "to": "0x22C069BcDfad9C77ceA3aB2A881556e570432FcC",
+          "amountRaw": "30834400503805652492374"
+        },
+        {
+          "asset": "0x18f77EBb80e0C79de46c9c930BD47E86F0709C6F",
+          "symbol": "COOKEA",
+          "from": "0x22C069BcDfad9C77ceA3aB2A881556e570432FcC",
+          "to": "0x0000000000000000000000000000000000000000",
+          "amountRaw": "30834400503805652492374"
+        }
+      ]
+    },
+    {
+      "label": "devClaim",
+      "purpose": "Dev 领取收益",
+      "hash": "0x5ccf9a58bd6e20d351be1bae9b809092fd77724cbf5d027547ca0f4357e171a5",
+      "explorerUrl": "https://sepolia.etherscan.io/tx/0x5ccf9a58bd6e20d351be1bae9b809092fd77724cbf5d027547ca0f4357e171a5",
+      "status": "success",
+      "receiptStatus": 1,
+      "blockNumber": 11872860,
+      "from": "0x7338cd0AB9FA16427c6423C0f0B01AfDB6Ca7ac9",
+      "to": "0x22C069BcDfad9C77ceA3aB2A881556e570432FcC",
+      "nativeValueWei": "0",
+      "decodedCall": {
+        "contract": "CookCore",
+        "function": "claimDevIncome",
+        "signature": "claimDevIncome(address)",
+        "selector": "0xf3ff2484",
+        "parameters": {
+          "token": "0x18f77EBb80e0C79de46c9c930BD47E86F0709C6F"
+        }
+      },
+      "events": [
+        {
+          "contract": "CookCore",
+          "address": "0x22C069BcDfad9C77ceA3aB2A881556e570432FcC",
+          "event": "PairedIncomeClaimed",
+          "arguments": {
+            "token": "0x18f77EBb80e0C79de46c9c930BD47E86F0709C6F",
+            "beneficiary": "0xD22c8192eB0435a9804f66b4028798B9DCEbe234",
+            "purpose": "4",
+            "amount": "21405451424770987"
+          }
+        }
+      ],
+      "observedAssetTransfers": [
+        {
+          "asset": "0xaBB9873Be59Fd615f2CCAEdB8cb268ef10Dec65c",
+          "symbol": "SPCXs",
+          "from": "0x22C069BcDfad9C77ceA3aB2A881556e570432FcC",
+          "to": "0xD22c8192eB0435a9804f66b4028798B9DCEbe234",
+          "amountRaw": "21405451424770987"
+        }
+      ]
+    },
+    {
+      "label": "platformTradeFeeClaim",
+      "purpose": "当前平台交易费收款人领取收益",
+      "hash": "0x2760ab21a5d6e0e8279d2ce1ef254a21f0dd1f3f6d3c3b5f65363f1a4f9dba48",
+      "explorerUrl": "https://sepolia.etherscan.io/tx/0x2760ab21a5d6e0e8279d2ce1ef254a21f0dd1f3f6d3c3b5f65363f1a4f9dba48",
+      "status": "success",
+      "receiptStatus": 1,
+      "blockNumber": 11872866,
+      "from": "0x7338cd0AB9FA16427c6423C0f0B01AfDB6Ca7ac9",
+      "to": "0x22C069BcDfad9C77ceA3aB2A881556e570432FcC",
+      "nativeValueWei": "0",
+      "decodedCall": {
+        "contract": "CookCore",
+        "function": "claimPlatformTradeFees",
+        "signature": "claimPlatformTradeFees(address)",
+        "selector": "0x7f2342e7",
+        "parameters": {
+          "token": "0x18f77EBb80e0C79de46c9c930BD47E86F0709C6F"
+        }
+      },
+      "events": [
+        {
+          "contract": "CookCore",
+          "address": "0x22C069BcDfad9C77ceA3aB2A881556e570432FcC",
+          "event": "PairedIncomeClaimed",
+          "arguments": {
+            "token": "0x18f77EBb80e0C79de46c9c930BD47E86F0709C6F",
+            "beneficiary": "0x7889Ea484DD5ea1ba65eb4f8668839c7ddaB217c",
+            "purpose": "1",
+            "amount": "21405451424770987"
+          }
+        }
+      ],
+      "observedAssetTransfers": [
+        {
+          "asset": "0xaBB9873Be59Fd615f2CCAEdB8cb268ef10Dec65c",
+          "symbol": "SPCXs",
+          "from": "0x22C069BcDfad9C77ceA3aB2A881556e570432FcC",
+          "to": "0x7889Ea484DD5ea1ba65eb4f8668839c7ddaB217c",
+          "amountRaw": "21405451424770987"
+        }
+      ]
+    },
+    {
+      "label": "lpMint",
+      "purpose": "铸造全区间 LP NFT 40314",
+      "hash": "0xd8dc27aea51c874f60a8c2e8839deecd6fbe08c2bbf392346a44007a5675c92c",
+      "explorerUrl": "https://sepolia.etherscan.io/tx/0xd8dc27aea51c874f60a8c2e8839deecd6fbe08c2bbf392346a44007a5675c92c",
+      "status": "success",
+      "receiptStatus": 1,
+      "blockNumber": 11872443,
+      "from": "0xf771f3966F1bD174D8a9934153125b392689A1C4",
+      "to": "0x429ba70129df741B2Ca2a85BC3A2a3328e5c09b4",
+      "nativeValueWei": "0",
+      "decodedCall": {
+        "contract": "PositionManager",
+        "function": "modifyLiquidities",
+        "signature": "modifyLiquidities(bytes,uint256)",
+        "selector": "0xdd46508f",
+        "parameters": {
+          "deadline": "1791491732"
+        },
+        "unlockDataDecoded": {
+          "actionsHex": "0x020d",
+          "actions": [
+            {
+              "code": "0x02",
+              "name": "MINT_POSITION",
+              "parameters": {
+                "poolKey": {
+                  "currency0": "0x18f77EBb80e0C79de46c9c930BD47E86F0709C6F",
+                  "currency1": "0xaBB9873Be59Fd615f2CCAEdB8cb268ef10Dec65c",
+                  "fee": "0",
+                  "tickSpacing": "60",
+                  "hooks": "0x22C069BcDfad9C77ceA3aB2A881556e570432FcC"
+                },
+                "tickLower": "-887220",
+                "tickUpper": "887220",
+                "liquidity": "1153228140859980229151",
+                "amount0Max": "3227253749323909288852724",
+                "amount1Max": "416236765814853833",
+                "owner": "0xf771f3966F1bD174D8a9934153125b392689A1C4",
+                "hookData": "0x"
+              }
+            },
+            {
+              "code": "0x0d",
+              "name": "SETTLE_PAIR",
+              "parameters": {
+                "currency0": "0x18f77EBb80e0C79de46c9c930BD47E86F0709C6F",
+                "currency1": "0xaBB9873Be59Fd615f2CCAEdB8cb268ef10Dec65c"
+              }
+            }
+          ]
+        }
+      },
+      "events": [
+        {
+          "contract": "PositionManager",
+          "address": "0x429ba70129df741B2Ca2a85BC3A2a3328e5c09b4",
+          "event": "Transfer",
+          "arguments": {
+            "from": "0x0000000000000000000000000000000000000000",
+            "to": "0xf771f3966F1bD174D8a9934153125b392689A1C4",
+            "id": "40314"
+          }
+        },
+        {
+          "contract": "PoolManager",
+          "address": "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543",
+          "event": "ModifyLiquidity",
+          "arguments": {
+            "id": "0x34457d3ce8f713fec43c6a3385956b67fae709c7368e654097b3e64d53869512",
+            "sender": "0x429ba70129df741B2Ca2a85BC3A2a3328e5c09b4",
+            "tickLower": "-887220",
+            "tickUpper": "887220",
+            "liquidityDelta": "1153228140859980229151",
+            "salt": "0x0000000000000000000000000000000000000000000000000000000000009d7a"
+          }
+        },
+        {
+          "contract": "CookToken",
+          "address": "0x18f77EBb80e0C79de46c9c930BD47E86F0709C6F",
+          "event": "Approval",
+          "arguments": {
+            "owner": "0xf771f3966F1bD174D8a9934153125b392689A1C4",
+            "spender": "0x000000000022D473030F116dDEE9F6B43aC78BA3",
+            "amount": "316555340415678499351257"
+          }
+        }
+      ],
+      "observedAssetTransfers": [
+        {
+          "asset": "0x18f77EBb80e0C79de46c9c930BD47E86F0709C6F",
+          "symbol": "COOKEA",
+          "from": "0xf771f3966F1bD174D8a9934153125b392689A1C4",
+          "to": "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543",
+          "amountRaw": "3211076936932526634805660"
+        },
+        {
+          "asset": "0xaBB9873Be59Fd615f2CCAEdB8cb268ef10Dec65c",
+          "symbol": "SPCXs",
+          "from": "0xf771f3966F1bD174D8a9934153125b392689A1C4",
+          "to": "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543",
+          "amountRaw": "414171061918505417"
+        }
+      ],
+      "nftTokenId": "40314"
+    },
+    {
+      "label": "lpIncrease",
+      "purpose": "增加 NFT 40314 的流动性",
+      "hash": "0x1440c417af8bbf9a314eefb8258cc4db414e6b1dfa1c6e83cd74836553ac9a75",
+      "explorerUrl": "https://sepolia.etherscan.io/tx/0x1440c417af8bbf9a314eefb8258cc4db414e6b1dfa1c6e83cd74836553ac9a75",
+      "status": "success",
+      "receiptStatus": 1,
+      "blockNumber": 11872562,
+      "from": "0xf771f3966F1bD174D8a9934153125b392689A1C4",
+      "to": "0x429ba70129df741B2Ca2a85BC3A2a3328e5c09b4",
+      "nativeValueWei": "0",
+      "decodedCall": {
+        "contract": "PositionManager",
+        "function": "modifyLiquidities",
+        "signature": "modifyLiquidities(bytes,uint256)",
+        "selector": "0xdd46508f",
+        "parameters": {
+          "deadline": "1791492258"
+        },
+        "unlockDataDecoded": {
+          "actionsHex": "0x000d",
+          "actions": [
+            {
+              "code": "0x00",
+              "name": "INCREASE_LIQUIDITY",
+              "parameters": {
+                "tokenId": "40314",
+                "liquidity": "572910386269580098361",
+                "amount0Max": "1603262291827476235334749",
+                "amount1Max": "206781605333321619",
+                "hookData": "0x"
+              }
+            },
+            {
+              "code": "0x0d",
+              "name": "SETTLE_PAIR",
+              "parameters": {
+                "currency0": "0x18f77EBb80e0C79de46c9c930BD47E86F0709C6F",
+                "currency1": "0xaBB9873Be59Fd615f2CCAEdB8cb268ef10Dec65c"
+              }
+            }
+          ]
+        }
+      },
+      "events": [
+        {
+          "contract": "PoolManager",
+          "address": "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543",
+          "event": "ModifyLiquidity",
+          "arguments": {
+            "id": "0x34457d3ce8f713fec43c6a3385956b67fae709c7368e654097b3e64d53869512",
+            "sender": "0x429ba70129df741B2Ca2a85BC3A2a3328e5c09b4",
+            "tickLower": "-887220",
+            "tickUpper": "887220",
+            "liquidityDelta": "572910386269580098361",
+            "salt": "0x0000000000000000000000000000000000000000000000000000000000009d7a"
+          }
+        },
+        {
+          "contract": "CookToken",
+          "address": "0x18f77EBb80e0C79de46c9c930BD47E86F0709C6F",
+          "event": "Approval",
+          "arguments": {
+            "owner": "0xf771f3966F1bD174D8a9934153125b392689A1C4",
+            "spender": "0x000000000022D473030F116dDEE9F6B43aC78BA3",
+            "amount": "8036453072369856781273"
+          }
+        }
+      ],
+      "observedAssetTransfers": [
+        {
+          "asset": "0x18f77EBb80e0C79de46c9c930BD47E86F0709C6F",
+          "symbol": "COOKEA",
+          "from": "0xf771f3966F1bD174D8a9934153125b392689A1C4",
+          "to": "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543",
+          "amountRaw": "1595225838755106378556275"
+        },
+        {
+          "asset": "0xaBB9873Be59Fd615f2CCAEdB8cb268ef10Dec65c",
+          "symbol": "SPCXs",
+          "from": "0xf771f3966F1bD174D8a9934153125b392689A1C4",
+          "to": "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543",
+          "amountRaw": "205755387557979247"
+        }
+      ],
+      "nftTokenId": "40314"
+    },
+    {
+      "label": "lpCollect",
+      "purpose": "DECREASE_LIQUIDITY(0) 加 TAKE_PAIR 领取 LP 费用",
+      "hash": "0xe129968155b572e52153bd2d6b2d02fe5efb7d16cdf6ae22822e3a8a43435ea9",
+      "explorerUrl": "https://sepolia.etherscan.io/tx/0xe129968155b572e52153bd2d6b2d02fe5efb7d16cdf6ae22822e3a8a43435ea9",
+      "status": "success",
+      "receiptStatus": 1,
+      "blockNumber": 11872592,
+      "from": "0xf771f3966F1bD174D8a9934153125b392689A1C4",
+      "to": "0x429ba70129df741B2Ca2a85BC3A2a3328e5c09b4",
+      "nativeValueWei": "0",
+      "decodedCall": {
+        "contract": "PositionManager",
+        "function": "modifyLiquidities",
+        "signature": "modifyLiquidities(bytes,uint256)",
+        "selector": "0xdd46508f",
+        "parameters": {
+          "deadline": "1791492620"
+        },
+        "unlockDataDecoded": {
+          "actionsHex": "0x0111",
+          "actions": [
+            {
+              "code": "0x01",
+              "name": "DECREASE_LIQUIDITY",
+              "parameters": {
+                "tokenId": "40314",
+                "liquidity": "0",
+                "amount0Min": "0",
+                "amount1Min": "0",
+                "hookData": "0x"
+              }
+            },
+            {
+              "code": "0x11",
+              "name": "TAKE_PAIR",
+              "parameters": {
+                "currency0": "0x18f77EBb80e0C79de46c9c930BD47E86F0709C6F",
+                "currency1": "0xaBB9873Be59Fd615f2CCAEdB8cb268ef10Dec65c",
+                "recipient": "0xf771f3966F1bD174D8a9934153125b392689A1C4"
+              }
+            }
+          ]
+        }
+      },
+      "events": [
+        {
+          "contract": "PoolManager",
+          "address": "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543",
+          "event": "ModifyLiquidity",
+          "arguments": {
+            "id": "0x34457d3ce8f713fec43c6a3385956b67fae709c7368e654097b3e64d53869512",
+            "sender": "0x429ba70129df741B2Ca2a85BC3A2a3328e5c09b4",
+            "tickLower": "-887220",
+            "tickUpper": "887220",
+            "liquidityDelta": "0",
+            "salt": "0x0000000000000000000000000000000000000000000000000000000000009d7a"
+          }
+        }
+      ],
+      "observedAssetTransfers": [
+        {
+          "asset": "0xaBB9873Be59Fd615f2CCAEdB8cb268ef10Dec65c",
+          "symbol": "SPCXs",
+          "from": "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543",
+          "to": "0xf771f3966F1bD174D8a9934153125b392689A1C4",
+          "amountRaw": "70446301554734"
+        }
+      ],
+      "nftTokenId": "40314"
+    },
+    {
+      "label": "lpDecrease",
+      "purpose": "部分撤出 NFT 40314 流动性并收款",
+      "hash": "0x76a4047db14f0ba876fa9df3622916213fce9d9a39f4d69957b6c53dbfa7b29b",
+      "explorerUrl": "https://sepolia.etherscan.io/tx/0x76a4047db14f0ba876fa9df3622916213fce9d9a39f4d69957b6c53dbfa7b29b",
+      "status": "success",
+      "receiptStatus": 1,
+      "blockNumber": 11872898,
+      "from": "0xf771f3966F1bD174D8a9934153125b392689A1C4",
+      "to": "0x429ba70129df741B2Ca2a85BC3A2a3328e5c09b4",
+      "nativeValueWei": "0",
+      "decodedCall": {
+        "contract": "PositionManager",
+        "function": "modifyLiquidities",
+        "signature": "modifyLiquidities(bytes,uint256)",
+        "selector": "0xdd46508f",
+        "parameters": {
+          "deadline": "1791496294"
+        },
+        "unlockDataDecoded": {
+          "actionsHex": "0x0111",
+          "actions": [
+            {
+              "code": "0x01",
+              "name": "DECREASE_LIQUIDITY",
+              "parameters": {
+                "tokenId": "40314",
+                "liquidity": "863069263564780163756",
+                "amount0Min": "2304658166075242764987468",
+                "amount1Min": "319993894876863920",
+                "hookData": "0x"
+              }
+            },
+            {
+              "code": "0x11",
+              "name": "TAKE_PAIR",
+              "parameters": {
+                "currency0": "0x18f77EBb80e0C79de46c9c930BD47E86F0709C6F",
+                "currency1": "0xaBB9873Be59Fd615f2CCAEdB8cb268ef10Dec65c",
+                "recipient": "0xf771f3966F1bD174D8a9934153125b392689A1C4"
+              }
+            }
+          ]
+        }
+      },
+      "events": [
+        {
+          "contract": "PoolManager",
+          "address": "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543",
+          "event": "ModifyLiquidity",
+          "arguments": {
+            "id": "0x34457d3ce8f713fec43c6a3385956b67fae709c7368e654097b3e64d53869512",
+            "sender": "0x429ba70129df741B2Ca2a85BC3A2a3328e5c09b4",
+            "tickLower": "-887220",
+            "tickUpper": "887220",
+            "liquidityDelta": "-863069263564780163756",
+            "salt": "0x0000000000000000000000000000000000000000000000000000000000009d7a"
+          }
+        }
+      ],
+      "observedAssetTransfers": [
+        {
+          "asset": "0x18f77EBb80e0C79de46c9c930BD47E86F0709C6F",
+          "symbol": "COOKEA",
+          "from": "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543",
+          "to": "0xf771f3966F1bD174D8a9934153125b392689A1C4",
+          "amountRaw": "2316152791825676226396406"
+        },
+        {
+          "asset": "0xaBB9873Be59Fd615f2CCAEdB8cb268ef10Dec65c",
+          "symbol": "SPCXs",
+          "from": "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543",
+          "to": "0xf771f3966F1bD174D8a9934153125b392689A1C4",
+          "amountRaw": "321605965003329290"
+        }
+      ],
+      "nftTokenId": "40314"
+    },
+    {
+      "label": "lpBurn",
+      "purpose": "自动撤出 NFT 40314 剩余流动性并销毁 NFT",
+      "hash": "0xa67595a7462027f4e0d9189ce60d0464c33cbc99330cdf67eb5d22014278499f",
+      "explorerUrl": "https://sepolia.etherscan.io/tx/0xa67595a7462027f4e0d9189ce60d0464c33cbc99330cdf67eb5d22014278499f",
+      "status": "success",
+      "receiptStatus": 1,
+      "blockNumber": 11873399,
+      "from": "0xf771f3966F1bD174D8a9934153125b392689A1C4",
+      "to": "0x429ba70129df741B2Ca2a85BC3A2a3328e5c09b4",
+      "nativeValueWei": "0",
+      "decodedCall": {
+        "contract": "PositionManager",
+        "function": "modifyLiquidities",
+        "signature": "modifyLiquidities(bytes,uint256)",
+        "selector": "0xdd46508f",
+        "parameters": {
+          "deadline": "1791502315"
+        },
+        "unlockDataDecoded": {
+          "actionsHex": "0x0311",
+          "actions": [
+            {
+              "code": "0x03",
+              "name": "BURN_POSITION",
+              "parameters": {
+                "tokenId": "40314",
+                "amount0Min": "2218802009363942553337556",
+                "amount1Min": "332376002820367672",
+                "hookData": "0x"
+              }
+            },
+            {
+              "code": "0x11",
+              "name": "TAKE_PAIR",
+              "parameters": {
+                "currency0": "0x18f77EBb80e0C79de46c9c930BD47E86F0709C6F",
+                "currency1": "0xaBB9873Be59Fd615f2CCAEdB8cb268ef10Dec65c",
+                "recipient": "0xf771f3966F1bD174D8a9934153125b392689A1C4"
+              }
+            }
+          ]
+        }
+      },
+      "events": [
+        {
+          "contract": "PositionManager",
+          "address": "0x429ba70129df741B2Ca2a85BC3A2a3328e5c09b4",
+          "event": "Transfer",
+          "arguments": {
+            "from": "0xf771f3966F1bD174D8a9934153125b392689A1C4",
+            "to": "0x0000000000000000000000000000000000000000",
+            "id": "40314"
+          }
+        },
+        {
+          "contract": "PoolManager",
+          "address": "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543",
+          "event": "ModifyLiquidity",
+          "arguments": {
+            "id": "0x34457d3ce8f713fec43c6a3385956b67fae709c7368e654097b3e64d53869512",
+            "sender": "0x429ba70129df741B2Ca2a85BC3A2a3328e5c09b4",
+            "tickLower": "-887220",
+            "tickUpper": "887220",
+            "liquidityDelta": "-863069263564780163756",
+            "salt": "0x0000000000000000000000000000000000000000000000000000000000009d7a"
+          }
+        }
+      ],
+      "observedAssetTransfers": [
+        {
+          "asset": "0x18f77EBb80e0C79de46c9c930BD47E86F0709C6F",
+          "symbol": "COOKEA",
+          "from": "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543",
+          "to": "0xf771f3966F1bD174D8a9934153125b392689A1C4",
+          "amountRaw": "2229868422200073155770666"
+        },
+        {
+          "asset": "0xaBB9873Be59Fd615f2CCAEdB8cb268ef10Dec65c",
+          "symbol": "SPCXs",
+          "from": "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543",
+          "to": "0xf771f3966F1bD174D8a9934153125b392689A1C4",
+          "amountRaw": "334050451719172036"
+        }
+      ],
+      "nftTokenId": "40314"
+    }
+  ]
+}

@@ -4,7 +4,9 @@
 
 | 实体 | 主键 | 用途 |
 | --- | --- | --- |
-| `Protocol` | `COOK` | 系统地址、市场/资产/交易/holder-position 计数和原生发行费状态 |
+| `Protocol` | `COOK` | 系统地址、两个全局收款人、市场/资产/交易/holder-position 计数和发行费状态 |
+| `FeeRecipientChange` | tx hash + log index | 发行费或平台交易费收款人的初始化与换址历史 |
+| `IssuanceFeeClaim` | tx hash + log index | 原生发行费实际收款人与领取额 |
 | `Asset` | paired asset 地址 | AssetRegistry 状态、元数据及同资产口径累计值 |
 | `Market` | CookToken 地址 | 市场配置、价格、供应、收益账本和累计统计 |
 | `Pool` | V4 poolId | V4 原始价格、tick、活跃流动性和事件关系 |
@@ -29,7 +31,9 @@
 
 不同 paired asset 的数值不可直接求和。因此 paired volume、COOK fee 和 Creator 发行仓位股币收入在 `Market` 与 `Asset` 维度聚合；Creator 的股币/MEME 领取额在各自 `Market` 记录。`Protocol` 不提供伪造的跨资产金额总计。
 
-`Protocol` 还保存 `nativeIssuanceFee`、当前 `nativePlatformFeesAccrued`、累计已领取原生费，以及 PoolManager、SwapExecutor、platform beneficiary 等系统绑定。`Asset.currentLiability` 是最后一次相关事件区块通过 `Core.pairedAssetLiability(asset)` 刷新的快照。
+`Protocol` 保存 `nativeIssuanceFee`、当前 `nativeIssuanceFeesAccrued`、`cumulativeIssuanceFeesClaimed`、`issuanceFeeRecipient`、`tradeFeeRecipient`，以及 PoolManager 和 SwapExecutor 等系统绑定。两个收款人可以相同或不同，各自由当前收款人一步修改，新地址接管对应历史未领取费用、未来费用和修改权。平台交易费指所有市场 COOK 交易费中的固定 10% 分成，Dev/Holder/Creator 收益规则独立。
+
+Factory 构造时发出两条从零地址到初始地址的换址事件。每条 `IssuanceFeeRecipientChanged` 或 `TradeFeeRecipientChanged` 直接更新对应 Protocol 字段，并保存 `FeeRecipientChange`，其中 `feeType` 为 `ISSUANCE` 或 `TRADE`；无需等下一次创建市场。领取实体的 `beneficiary` 使用事件记录的实际付款地址，即使收款合约回调中再次换址，也不会用新的当前地址覆盖已付款记录。`Asset.currentLiability` 是最后一次相关事件区块通过 `Core.pairedAssetLiability(asset)` 刷新的快照。
 
 ## 价格
 

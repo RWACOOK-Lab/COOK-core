@@ -21,9 +21,10 @@ contract CookFactory is ICookFactory {
     address public immutable override core;
     address public immutable override assetRegistry;
     uint256 public immutable override nativeIssuanceFee;
-    address public immutable override platformBeneficiary;
+    address public override issuanceFeeRecipient;
+    address public override tradeFeeRecipient;
 
-    uint256 public override nativePlatformFeesAccrued;
+    uint256 public override nativeIssuanceFeesAccrued;
     mapping(address creator => uint256 nonce) public override creatorNonce;
     mapping(address token => bool) public override isCookToken;
     mapping(address token => bytes32 poolId) public override poolIdOf;
@@ -49,24 +50,29 @@ contract CookFactory is ICookFactory {
         address core_,
         address assetRegistry_,
         uint256 nativeIssuanceFee_,
-        address platformBeneficiary_
+        address issuanceFeeRecipient_,
+        address tradeFeeRecipient_
     ) {
-        if (
-            core_ == address(0) || assetRegistry_ == address(0)
-                || platformBeneficiary_ == address(0)
-        ) revert Unauthorized();
+        if (core_ == address(0) || assetRegistry_ == address(0)) {
+            revert Unauthorized();
+        }
+        if (issuanceFeeRecipient_ == address(0) || tradeFeeRecipient_ == address(0)) {
+            revert InvalidFeeRecipient();
+        }
         if (ICookCore(core_).factory() != address(this)) revert Unauthorized();
         address executor = ICookCore(core_).swapExecutor();
         if (
             executor == address(0) || ICookSwapExecutor(executor).core() != core_
                 || address(ICookSwapExecutor(executor).poolManager())
                     != ICookCore(core_).poolManager()
-                || ICookCore(core_).platformBeneficiary() != platformBeneficiary_
         ) revert Unauthorized();
         core = core_;
         assetRegistry = assetRegistry_;
         nativeIssuanceFee = nativeIssuanceFee_;
-        platformBeneficiary = platformBeneficiary_;
+        issuanceFeeRecipient = issuanceFeeRecipient_;
+        tradeFeeRecipient = tradeFeeRecipient_;
+        emit IssuanceFeeRecipientChanged(address(0), issuanceFeeRecipient_);
+        emit TradeFeeRecipientChanged(address(0), tradeFeeRecipient_);
     }
 
     function createMarket(CreateMarketParams calldata params)
@@ -128,7 +134,7 @@ contract CookFactory is ICookFactory {
 
         isCookToken[token] = true;
         poolIdOf[token] = poolId;
-        nativePlatformFeesAccrued += msg.value;
+        nativeIssuanceFeesAccrued += msg.value;
 
         emit MarketCreated(
             token,
@@ -169,16 +175,33 @@ contract CookFactory is ICookFactory {
         token = _predictToken(creator, creatorNonce[creator], params);
     }
 
-    function claimNativePlatformFees() external override nonReentrant returns (uint256 amount) {
-        if (msg.sender != platformBeneficiary) revert Unauthorized();
-        amount = nativePlatformFeesAccrued;
+    function setIssuanceFeeRecipient(address newRecipient) external override {
+        address previousRecipient = issuanceFeeRecipient;
+        if (msg.sender != previousRecipient) revert Unauthorized();
+        if (newRecipient == address(0)) revert InvalidFeeRecipient();
+        issuanceFeeRecipient = newRecipient;
+        emit IssuanceFeeRecipientChanged(previousRecipient, newRecipient);
+    }
+
+    function setTradeFeeRecipient(address newRecipient) external override {
+        address previousRecipient = tradeFeeRecipient;
+        if (msg.sender != previousRecipient) revert Unauthorized();
+        if (newRecipient == address(0)) revert InvalidFeeRecipient();
+        tradeFeeRecipient = newRecipient;
+        emit TradeFeeRecipientChanged(previousRecipient, newRecipient);
+    }
+
+    function claimIssuanceFees() external override nonReentrant returns (uint256 amount) {
+        address recipient = issuanceFeeRecipient;
+        if (msg.sender != recipient) revert Unauthorized();
+        amount = nativeIssuanceFeesAccrued;
         if (amount == 0) revert NothingToClaim();
-        nativePlatformFeesAccrued = 0;
+        nativeIssuanceFeesAccrued = 0;
         // State is cleared before the call, and nonReentrant remains active until this returns.
         // forge-lint: disable-next-line(reentrancy-eth)
-        (bool success,) = payable(platformBeneficiary).call{ value: amount }(bytes(""));
+        (bool success,) = payable(recipient).call{ value: amount }(bytes(""));
         if (!success) revert NativeTransferFailed();
-        emit NativePlatformFeesClaimed(platformBeneficiary, amount);
+        emit IssuanceFeesClaimed(recipient, amount);
     }
 
     function _preview(CreateMarketParams calldata params, address creator)

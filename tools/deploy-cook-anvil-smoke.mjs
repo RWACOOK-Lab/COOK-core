@@ -1,11 +1,14 @@
 #!/usr/bin/env node
 
 import { readFile } from "node:fs/promises";
-import { Contract, ContractFactory, JsonRpcProvider, Wallet, keccak256 } from "ethers";
+import { Contract, ContractFactory, JsonRpcProvider, NonceManager, Wallet, keccak256 } from "ethers";
 
 import { deployCook, normalizeConfig } from "./deploy-cook.mjs";
 
 const rpcUrl = process.env.COOK_ANVIL_URL ?? "http://127.0.0.1:8545";
+if (!/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/?$/.test(rpcUrl)) {
+    throw new Error("COOK_ANVIL_URL must point to localhost");
+}
 const privateKey =
     process.env.COOK_ANVIL_TEST_KEY ??
     "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
@@ -25,6 +28,7 @@ const poolManagerAddress = await poolManager.getAddress();
 const runtimeHash = keccak256(await provider.getCode(poolManagerAddress));
 
 const raw = {
+    schemaVersion: 2,
     network: "anvil-smoke",
     chainId: 31337,
     rpcUrlEnv: "COOK_ANVIL_URL",
@@ -33,7 +37,8 @@ const raw = {
     poolManagerRuntimeHash: runtimeHash,
     deployTestAssets: true,
     nativeIssuanceFee: "10000000000000000",
-    platformBeneficiary: wallet.address,
+    issuanceFeeRecipient: wallet.address,
+    tradeFeeRecipient: wallet.address,
     confirmations: 1,
     output: `deployments/anvil-smoke-${process.pid}.json`
 };
@@ -54,7 +59,7 @@ if (
 }
 
 const factoryArtifact = JSON.parse(await readFile("out/CookFactory.sol/CookFactory.json", "utf8"));
-const factory = new Contract(result.system.factory, factoryArtifact.abi, wallet);
+const factory = new Contract(result.system.factory, factoryArtifact.abi, new NonceManager(wallet));
 const pairedAsset = result.contracts.mockSPCX18.address;
 const params = {
     pairedAsset,
@@ -81,3 +86,20 @@ if (createReceipt.status !== 1 || !(await factory.isCookToken(predictedToken))) 
     throw new Error("Anvil market lifecycle smoke failed");
 }
 console.log(`COOK market created: ${predictedToken}`);
+
+const rotatedRecipients = {
+    issuanceFeeRecipient: "0x0000000000000000000000000000000000000003",
+    tradeFeeRecipient: "0x0000000000000000000000000000000000000004"
+};
+await (await factory.setIssuanceFeeRecipient(rotatedRecipients.issuanceFeeRecipient)).wait();
+await (await factory.setTradeFeeRecipient(rotatedRecipients.tradeFeeRecipient)).wait();
+const resumedAfterTransfer = await deployCook(config, { build: false });
+if (
+    resumedAfterTransfer.transactions.length !== transactionCount ||
+    JSON.stringify(resumedAfterTransfer.currentFeeRecipients) !== JSON.stringify(rotatedRecipients) ||
+    resumedAfterTransfer.config.issuanceFeeRecipient !== wallet.address ||
+    resumedAfterTransfer.config.tradeFeeRecipient !== wallet.address
+) {
+    throw new Error("completed deployment resume did not preserve initialization and read current recipients");
+}
+console.log("COOK deployment resumed after independent fee recipient transfers");

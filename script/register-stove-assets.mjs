@@ -4,7 +4,9 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { Contract, JsonRpcProvider, Wallet, getAddress } from "ethers";
+import { Contract, Wallet, getAddress } from "ethers";
+
+import { createRpcProvider, normalizeRpcTimeout } from "../tools/rpc-provider.mjs";
 
 const SCRIPT_PATH = fileURLToPath(import.meta.url);
 const REPOSITORY_ROOT = path.resolve(path.dirname(SCRIPT_PATH), "..");
@@ -68,6 +70,7 @@ export function normalizeRegistrationConfig(raw, environment = process.env) {
     return {
         chainId: positiveInteger(raw.chainId, "chainId"),
         rpcUrlEnv,
+        rpcTimeoutMs: normalizeRpcTimeout(raw.rpcTimeoutMs),
         adminPrivateKeyEnv,
         rpcUrl,
         privateKey,
@@ -89,87 +92,90 @@ function batches(items, batchSize) {
 }
 
 export async function manageConfiguredAssets(config) {
-    const provider = new JsonRpcProvider(config.rpcUrl, undefined, {
-        staticNetwork: true,
+    const provider = createRpcProvider(config, {
         cacheTimeout: -1,
         pollingInterval: 100
     });
-    const network = await provider.getNetwork();
-    if (network.chainId !== BigInt(config.chainId)) {
-        throw new Error(`expected chain ${config.chainId}, RPC returned ${network.chainId}`);
-    }
-    if ((await provider.getCode(config.assetRegistry)) === "0x") {
-        throw new Error(`assetRegistry has no code at ${config.assetRegistry}`);
-    }
-
-    const wallet = new Wallet(config.privateKey, provider);
-    const registry = new Contract(config.assetRegistry, ABI, wallet);
-    const admin = getAddress(await registry.admin());
-    if (admin !== wallet.address) {
-        throw new Error(`signer ${wallet.address} is not registry admin ${admin}`);
-    }
-
-    const registered = [];
-    const unregistered = [];
-    for (const queryBatch of batches(config.uniqueAssets, 100)) {
-        const results = await Promise.all(
-            queryBatch.map((asset_) => registry.isRegistered(asset_))
-        );
-        for (let index = 0; index < queryBatch.length; ++index) {
-            (results[index] ? registered : unregistered).push(queryBatch[index]);
+    try {
+        const network = await provider.getNetwork();
+        if (network.chainId !== BigInt(config.chainId)) {
+            throw new Error(`expected chain ${config.chainId}, RPC returned ${network.chainId}`);
         }
-    }
-
-    const pending = config.operation === "register" ? unregistered : registered;
-    const alreadyInRequestedState =
-        config.operation === "register" ? registered : unregistered;
-
-    const inputDuplicates = config.assets.length - config.uniqueAssets.length;
-    console.log(`Chain ID: ${config.chainId}`);
-    console.log(`AssetRegistry: ${config.assetRegistry}`);
-    console.log(`Admin: ${admin}`);
-    console.log(`Operation: ${config.operation}`);
-    console.log(`Input: ${config.assets.length}`);
-    console.log(`Duplicate input entries skipped locally: ${inputDuplicates}`);
-    console.log(`Already in requested state skipped: ${alreadyInRequestedState.length}`);
-    console.log(`Assets to change: ${pending.length}`);
-
-    let changed = 0;
-    const assetBatches = batches(pending, config.batchSize);
-    for (let index = 0; index < assetBatches.length; ++index) {
-        const assetBatch = assetBatches[index];
-        const transaction = config.operation === "register"
-            ? await registry.registerAssets(assetBatch)
-            : await registry.unregisterAssets(assetBatch);
-        const receipt = await transaction.wait(config.confirmations);
-        if (receipt.status !== 1) throw new Error(`asset batch ${index + 1} reverted`);
-        const verified = await Promise.all(
-            assetBatch.map((asset_) => registry.isRegistered(asset_))
-        );
-        const expectedState = config.operation === "register";
-        if (verified.some((actualState) => actualState !== expectedState)) {
-            throw new Error(`asset batch ${index + 1} failed post-write verification`);
+        if ((await provider.getCode(config.assetRegistry)) === "0x") {
+            throw new Error(`assetRegistry has no code at ${config.assetRegistry}`);
         }
-        changed += assetBatch.length;
-        console.log(
-            `Batch ${index + 1}/${assetBatches.length}: `
-                + `${assetBatch.length} ${config.operation === "register" ? "added" : "removed"} `
-                + `at block ${receipt.blockNumber}`
-        );
-    }
 
-    const result = {
-        chainId: config.chainId,
-        assetRegistry: config.assetRegistry,
-        admin,
-        operation: config.operation,
-        input: config.assets.length,
-        inputDuplicates,
-        alreadyInRequestedState: alreadyInRequestedState.length,
-        changed
-    };
-    console.log(`Asset update complete: ${JSON.stringify(result)}`);
-    return result;
+        const wallet = new Wallet(config.privateKey, provider);
+        const registry = new Contract(config.assetRegistry, ABI, wallet);
+        const admin = getAddress(await registry.admin());
+        if (admin !== wallet.address) {
+            throw new Error(`signer ${wallet.address} is not registry admin ${admin}`);
+        }
+
+        const registered = [];
+        const unregistered = [];
+        for (const queryBatch of batches(config.uniqueAssets, 100)) {
+            const results = await Promise.all(
+                queryBatch.map((asset_) => registry.isRegistered(asset_))
+            );
+            for (let index = 0; index < queryBatch.length; ++index) {
+                (results[index] ? registered : unregistered).push(queryBatch[index]);
+            }
+        }
+
+        const pending = config.operation === "register" ? unregistered : registered;
+        const alreadyInRequestedState =
+            config.operation === "register" ? registered : unregistered;
+
+        const inputDuplicates = config.assets.length - config.uniqueAssets.length;
+        console.log(`Chain ID: ${config.chainId}`);
+        console.log(`AssetRegistry: ${config.assetRegistry}`);
+        console.log(`Admin: ${admin}`);
+        console.log(`Operation: ${config.operation}`);
+        console.log(`Input: ${config.assets.length}`);
+        console.log(`Duplicate input entries skipped locally: ${inputDuplicates}`);
+        console.log(`Already in requested state skipped: ${alreadyInRequestedState.length}`);
+        console.log(`Assets to change: ${pending.length}`);
+
+        let changed = 0;
+        const assetBatches = batches(pending, config.batchSize);
+        for (let index = 0; index < assetBatches.length; ++index) {
+            const assetBatch = assetBatches[index];
+            const transaction = config.operation === "register"
+                ? await registry.registerAssets(assetBatch)
+                : await registry.unregisterAssets(assetBatch);
+            const receipt = await transaction.wait(config.confirmations);
+            if (receipt.status !== 1) throw new Error(`asset batch ${index + 1} reverted`);
+            const verified = await Promise.all(
+                assetBatch.map((asset_) => registry.isRegistered(asset_))
+            );
+            const expectedState = config.operation === "register";
+            if (verified.some((actualState) => actualState !== expectedState)) {
+                throw new Error(`asset batch ${index + 1} failed post-write verification`);
+            }
+            changed += assetBatch.length;
+            console.log(
+                `Batch ${index + 1}/${assetBatches.length}: `
+                    + `${assetBatch.length} ${config.operation === "register" ? "added" : "removed"} `
+                    + `at block ${receipt.blockNumber}`
+            );
+        }
+
+        const result = {
+            chainId: config.chainId,
+            assetRegistry: config.assetRegistry,
+            admin,
+            operation: config.operation,
+            input: config.assets.length,
+            inputDuplicates,
+            alreadyInRequestedState: alreadyInRequestedState.length,
+            changed
+        };
+        console.log(`Asset update complete: ${JSON.stringify(result)}`);
+        return result;
+    } finally {
+        await provider.destroy();
+    }
 }
 
 async function readConfig(configPath) {

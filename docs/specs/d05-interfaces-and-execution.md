@@ -1,12 +1,12 @@
 # D05 接口与执行规格
 
-状态：P0 定稿，2026-09-18 经济复核修订；初始日期：2026-09-16。本规格定义正式模块的外部 seam；实验合约名称、部署拆分和内部存储不构成兼容承诺。
+状态：当前接口规格，2026-10-08 收款地址修订。本规格定义正式模块的外部 seam；实验合约名称、部署拆分和内部存储不构成兼容承诺。
 
 ## 模块与 seam
 
 ### CookFactory
 
-Factory 是创建 seam，只暴露创建预览、创建市场和 BNB/测试 ETH 平台收入领取。它负责验证来源、三档供应、FDV、精度、玩法权重、Dev 地址、原生发行费和用户初始化约束；成功后一次性部署 Token、初始化标准池和发行仓位，并在 Core 登记。
+Factory 是创建与全局手续费收款配置 seam，暴露创建预览、创建市场、原生发行费领取以及两个独立收款地址的查询和变更。它负责验证来源、三档供应、FDV、精度、玩法权重、Dev 地址、原生发行费和用户初始化约束；成功后一次性部署 Token、初始化标准池和发行仓位，并在 Core 登记。
 
 创建不包含首买。调用者不能提供任意 Hook、PoolManager、tick range 或执行 calldata。`previewCreation` 返回实际 tick、价格、流动性、入池库存、销毁尾差和实际 FDV；`createMarket` 必须得到相同结果，否则回滚。
 
@@ -29,12 +29,12 @@ Token 不保存图标、链接或可变资料，不暴露管理员元数据、�
 V1 正式承诺 Core 的 `exactInput` 与 `batchExactInput`：
 
 1. 校验登记市场、deadline、收款人、ERC-20 路径和重入锁；
-2. 按旧状态推进 holder/LP/观察账务；
+2. 按旧状态推进 holder/观察账务；
 3. 买入以 `gross - ceil(gross × feeBps / 10_000)` 为最大池输入执行回滚预演；卖出以 MEME 毛输入预演；
 4. 从预演的真实池输入或股币输出计算 COOK 费用；
 5. 使用用户毛输入执行真实 exact-input swap，Hook 逐位核对预演数量；
 6. Core 核对完整最终 delta、最低净输出和价格限制，只向付款人结算真实负债；
-7. 新费用按累计口径进入本小时用途账本，最后写入观察状态并发出结果事件。
+7. 新费用按累计口径分账；holder 进入小时预算，LP 按实际成交价格段即时进入 V4 费用账本，最后写入观察状态并发出结果事件。
 
 任何状态变化导致预演与执行不一致时整笔回滚。未成交输入从未离开付款人账户。Batch 中任一项失败则整批回滚，每一项仍使用执行前的即时状态重新预演。
 
@@ -44,7 +44,11 @@ V1 明确不支持 exact-output、原生币交易输入、用户自定义回调�
 
 `executeBuyback(token)` 允许任何地址触发，但调用者不能指定支出、收款人、路线或限价。Core 固定使用登记池、当前预算快照的 10% 目标；目标非零时最低实际支出为 1 raw，并继续使用 300 秒成功冷却、连续有效 1800 秒观察、101% TWAP 和 0.25% 起始价格双重精确上限。成功输出由 Core 接收并立即真实销毁；失败不改变预算、冷却、池或观察。
 
-平台和 Dev 采用固定受益人累计应得减已领取。holder 领取只能结算指定 holder 的既有权益，Token 的用户入口固定为 `msg.sender`。发行仓位结算任何人可触发，但收款和回流目的不可由调用者指定；整数可领取额为零时不执行会推进原生费用快照的 poke。
+Factory 保存 `issuanceFeeRecipient()` 和 `tradeFeeRecipient()`，部署时分别初始化，允许相同或不同。各自当前收款人调用对应的 `setIssuanceFeeRecipient(address)` / `setTradeFeeRecipient(address)` 一步转让；拒绝零地址，旧地址失权，新地址接管本类修改权和历史未领取及未来收入。交易费换址覆盖所有市场，没有额外管理员。
+
+`nativeIssuanceFeesAccrued()` 为全部未领取原生发行费，只有当前发行费收款人能调用 `claimIssuanceFees()`。`Core.claimPlatformTradeFees(token)` 可由任意人触发，只支付给 Factory 当前的交易费收款人；Dev 仍固定支付给创建时的 `devRecipient`。领取先更新账本，转账和事件使用同一收款人快照；转账失败整笔回滚。
+
+holder 领取只能结算指定 holder 的既有权益，Token 的用户入口固定为 `msg.sender`。发行仓位双资产费用只归固定 Creator：任何人可触发结算，只有 Creator 可领取；整数可领取额为零时不执行会推进原生费用快照的 poke。
 
 ## 查询、事件与错误
 
@@ -54,7 +58,7 @@ Solidity 类型定义见：
 - `src/interfaces/ICookCore.sol`
 - `src/interfaces/ICookToken.sol`
 
-前端以 `MarketCreated`/`MarketRegistered` 建立市场索引，以 `SwapExecuted` 展示实际输入、净输出、COOK 费用和未用输入；用途变化分别使用 `TradeFeeAllocated`、`HolderBudgetRedirected`、`LpRewardsDonated`、`LaunchRevenueRecycled`、`LaunchMemeRevenueBurned`、`BuybackExecuted` 和领取事件，不能从 Token `Transfer` 猜测业务归属。
+前端以 `MarketCreated`/`MarketRegistered` 建立市场索引，以 `SwapExecuted` 展示实际输入、净输出、COOK 费用和未用输入；用途变化分别使用 `TradeFeeAllocated`、`HolderBudgetRedirected`、`LpRewardsDonated`、`CreatorRewardsAccrued`、`CreatorIncomeClaimed`、`BuybackExecuted` 以及 `IssuanceFeesClaimed`、`IssuanceFeeRecipientChanged`、`TradeFeeRecipientChanged` 和其他领取事件，不能从 Token `Transfer` 猜测业务归属。
 
 查询分为不可变市场配置、用途账本、holder 待领取、回购边界和价格观察。`observation(token)` 返回环形缓冲元数据及最新状态；`consultTwap(token)` 只在连续有效 1,800 秒后返回 V4 原始 token1/token0 方向的算术平均 tick 与对应 Q64.96 sqrtPrice。前端如需配对资产/MEME 的统一展示方向，必须结合 `memeIsToken0` 转换。累计收入与当前用途余额分别展示；V4 已托管 LP 费用不重复显示为 Core 可支出余额。
 

@@ -1,6 +1,6 @@
 # I04 发行与 CookFactory
 
-状态：P1 已完成；日期：2026-09-16。I04 交付测试资产阶段的原子发行：校验来源与参数、部署唯一 CookToken、初始化官方 V4 池、由 CookCore 持有不可撤出的单边发行仓位、销毁尾差并单独记录原生发行费。创建交易不执行首买。
+状态：模块已实现；2026-10-08 更新独立手续费收款与换址规则，本轮验收单独记录。I04 交付测试资产阶段的原子发行：校验来源与参数、部署唯一 CookToken、初始化官方 V4 池、由 CookCore 持有不可撤出的单边发行仓位、销毁尾差并单独记录原生发行费。创建交易不执行首买。
 
 ## 模块边界与身份
 
@@ -17,7 +17,9 @@
 - 发行仓位 owner 是 Core。正式 ABI 不提供移除发行 liquidity 的入口；保存的初始 liquidity 可查询，后续 I08 只结算该固定仓位收益。
 - 建仓结算逐项验证 PoolManager delta 只消耗精确的 `pooledMeme`；建仓后 Factory/Core 的 MEME 余额均为零，PoolManager 持有入池数量，Token `totalSupply` 等于入池数量。
 - 创建者不获得 Token，也不在创建过程中触发 swap。首买属于 I05 的独立普通交易，创建成功不为创建者保留先买顺序。
-- 原生发行费使用独立 accrued 账本，只有固定平台受益人能领取。强制转入 Factory 的原生资产不会成为可领取平台费用；领取先清账再外部调用，并受重入锁保护。
+- 原生发行费使用 `nativeIssuanceFeesAccrued` 独立账本，只能由当前 `issuanceFeeRecipient` 调用 `claimIssuanceFees()`。强制转入 Factory 的原生资产不会成为可领取发行费；领取先清账再外部调用，并受重入锁保护。
+- Factory 构造分别接收发行费、平台交易费两个初始收款地址，允许相同或不同。各自当前收款人可一步换址；新地址非零，继承本类修改权与全部历史未领取及未来收入，旧地址失权。换址不清账或重分账；交易费变更覆盖全部市场。
+- 换址分别发出 `IssuanceFeeRecipientChanged` / `TradeFeeRecipientChanged`，发行费领取发出 `IssuanceFeesClaimed`。领取缓存实际收款地址，付款与事件一致，回调换址只影响后续领取。
 
 ## Hook 与部署约束
 
@@ -32,14 +34,14 @@ I07 为满足加减仓前结算旧 LP 权益，曾将正式 Core 地址低 14 �
 
 ## 验收
 
-`test/integration/CookFactoryIssuance.t.sol` 共 9 项真实 PoolManager 集成测试，覆盖：
+`test/integration/CookFactoryIssuance.t.sol` 的真实 PoolManager 集成测试须覆盖：
 
 - 原子建池/建仓、尾差销毁、Core 仓位所有权、零创建者分配及创建/首买分离；
 - 创建者作为默认 Dev 与独立固定 Dev；
-- 零/非零原生费、少付/多付、平台领取、强制转入隔离和失败全回滚；
+- 零/非零原生费、少付/多付、当前发行费收款人领取、换址后历史费用领取、强制转入隔离和失败全回滚；
 - mockSPCX 来源、6/8/18 精度、三档供应、两种 Token 排序、非法费率/供应/Dev；
-- 仅 Factory 可调用发行 seam，且同一市场不能重复初始化发行仓位；外部地址不能抢先初始化可预测池，错误的平台受益人绑定不能完成 Factory 部署。
+- 仅 Factory 可调用发行 seam，且同一市场不能重复初始化发行仓位；外部地址不能抢先初始化可预测池；Factory/Core/Executor/PoolManager 绑定错误或任一初始收款人为零不能完成部署；独立收款地址不触发同址校验。
 
-三档供应 × 三种精度 × 两种排序共 18 个市场均完成真实 V4 初始化。单次完整创建实测 `2,391,912 gas`，低于 D07 的 `8,000,000 gas` 门禁。`forge build --sizes` 测得 CookCore runtime `13,282 B`，低于 `23,000 B` 项目门禁；CookFactory runtime `21,611 B`，低于 EIP-170 的 `24,576 B` 上限。
+历史 I04 验收中，三档供应 × 三种精度 × 两种排序共 18 个市场完成真实 V4 初始化。以下 gas/尺寸是当时数据，不能作为本轮门禁结论：单次完整创建实测 `2,391,912 gas`，低于 D07 的 `8,000,000 gas` 门禁。`forge build --sizes` 测得 CookCore runtime `13,282 B`，低于 `23,000 B` 项目门禁；CookFactory runtime `21,611 B`，低于 EIP-170 的 `24,576 B` 上限。
 
 I05 已在此发行基础上补齐 Hook swap 回调、部分成交收费、五项分账与兼容执行器，I06 已接入 holder 小时预算与领取，I07 已接入外部 LP 与 V4 原生奖励；创建与首买仍是两笔独立交易。

@@ -26,7 +26,7 @@ for (const [name, required] of Object.entries({
 
 test("entity declarations include cross-source writes", () => {
   for (const [name, required] of Object.entries({
-    CookFactory: ["Market", "Pool", "Holder", "PendingMarket"],
+    CookFactory: ["Market", "Pool", "Holder", "PendingMarket", "FeeRecipientChange", "IssuanceFeeClaim"],
     CookCore: ["Holder", "PendingMarket"],
     PoolManager: ["MarketDayData", "MarketHourData", "PendingMarket", "LiquidityChange"]
   })) {

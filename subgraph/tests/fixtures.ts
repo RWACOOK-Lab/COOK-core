@@ -37,58 +37,59 @@ export function baseEvent(address: Address, log: i32, block: i32 = 100): ethereu
   return event;
 }
 
-export function mockAccounting(holderCollecting: i32 = 17, buybackBudget: i32 = 80): void {
+export function mockAccounting(holderCollecting: i32 = 17, buybackBudget: i32 = 80, token: Address = TOKEN): void {
   createMockedFunction(CORE, "accounting", "accounting(address):((uint128,uint128,uint128,uint128,uint128,uint128,uint128,uint256,uint256))")
-    .withArgs([ethereum.Value.fromAddress(TOKEN)])
+    .withArgs([ethereum.Value.fromAddress(token)])
     .returns([tuple([uint(holderCollecting), uint(0), uint(0), uint(buybackBudget), uint(0), uint(0), uint(0), uint(0), uint(0)])]);
 }
 
-export function mockContracts(memeIsToken0: boolean = true, decimals: i32 = 18): void {
+export function mockContracts(memeIsToken0: boolean = true, decimals: i32 = 18, token: Address = TOKEN, pool: Bytes = POOL): void {
   createMockedFunction(FACTORY, "core", "core():(address)").returns([ethereum.Value.fromAddress(CORE)]);
   createMockedFunction(FACTORY, "assetRegistry", "assetRegistry():(address)").returns([ethereum.Value.fromAddress(REGISTRY)]);
   createMockedFunction(FACTORY, "nativeIssuanceFee", "nativeIssuanceFee():(uint256)").returns([uint(10)]);
-  createMockedFunction(FACTORY, "nativePlatformFeesAccrued", "nativePlatformFeesAccrued():(uint256)").returns([uint(10)]);
+  createMockedFunction(FACTORY, "nativeIssuanceFeesAccrued", "nativeIssuanceFeesAccrued():(uint256)").returns([uint(10)]);
   createMockedFunction(CORE, "poolManager", "poolManager():(address)").returns([ethereum.Value.fromAddress(MANAGER)]);
   createMockedFunction(CORE, "swapExecutor", "swapExecutor():(address)").returns([ethereum.Value.fromAddress(EXECUTOR)]);
-  createMockedFunction(CORE, "platformBeneficiary", "platformBeneficiary():(address)").returns([ethereum.Value.fromAddress(OTHER)]);
+  createMockedFunction(FACTORY, "issuanceFeeRecipient", "issuanceFeeRecipient():(address)").returns([ethereum.Value.fromAddress(USER)]);
+  createMockedFunction(FACTORY, "tradeFeeRecipient", "tradeFeeRecipient():(address)").returns([ethereum.Value.fromAddress(OTHER)]);
   createMockedFunction(CORE, "pairedAssetLiability", "pairedAssetLiability(address):(uint256)")
     .withArgs([ethereum.Value.fromAddress(ASSET)]).returns([uint(97)]);
-  createMockedFunction(TOKEN, "name", "name():(string)").returns([ethereum.Value.fromString("Meme")]);
-  createMockedFunction(TOKEN, "symbol", "symbol():(string)").returns([ethereum.Value.fromString("MEME")]);
-  createMockedFunction(TOKEN, "decimals", "decimals():(uint8)").returns([ethereum.Value.fromI32(18)]);
+  createMockedFunction(token, "name", "name():(string)").returns([ethereum.Value.fromString("Meme")]);
+  createMockedFunction(token, "symbol", "symbol():(string)").returns([ethereum.Value.fromString("MEME")]);
+  createMockedFunction(token, "decimals", "decimals():(uint8)").returns([ethereum.Value.fromI32(18)]);
   createMockedFunction(ASSET, "name", "name():(string)").returns([ethereum.Value.fromString("Stock")]);
   createMockedFunction(ASSET, "symbol", "symbol():(string)").returns([ethereum.Value.fromString("STOCK")]);
   createMockedFunction(ASSET, "decimals", "decimals():(uint8)").returns([ethereum.Value.fromI32(decimals)]);
   createMockedFunction(CORE, "market", "market(address):((address,address,address,bytes32,uint16,uint8,uint8,uint8,uint40,uint128,uint128,uint8,bool))")
-    .withArgs([ethereum.Value.fromAddress(TOKEN)])
-    .returns([tuple([ethereum.Value.fromAddress(ASSET), ethereum.Value.fromAddress(USER), ethereum.Value.fromAddress(USER), ethereum.Value.fromFixedBytes(POOL), uint(100), uint(20), uint(20), uint(20), uint(0), uint(0), uint(0), uint(0), ethereum.Value.fromBoolean(memeIsToken0)])]);
+    .withArgs([ethereum.Value.fromAddress(token)])
+    .returns([tuple([ethereum.Value.fromAddress(ASSET), ethereum.Value.fromAddress(USER), ethereum.Value.fromAddress(USER), ethereum.Value.fromFixedBytes(pool), uint(100), uint(20), uint(20), uint(20), uint(0), uint(0), uint(0), uint(0), ethereum.Value.fromBoolean(memeIsToken0)])]);
   createMockedFunction(CORE, "creatorClaimable", "creatorClaimable(address):(uint256,uint256)")
-    .withArgs([ethereum.Value.fromAddress(TOKEN)])
+    .withArgs([ethereum.Value.fromAddress(token)])
     .returns([uint(0), uint(0)]);
   createMockedFunction(CORE, "launchPosition", "launchPosition(address):(int24,int24,bytes32,uint128,bool)")
-    .withArgs([ethereum.Value.fromAddress(TOKEN)])
-    .returns([ethereum.Value.fromI32(memeIsToken0 ? 0 : -60), ethereum.Value.fromI32(memeIsToken0 ? 60 : 0), ethereum.Value.fromFixedBytes(POOL), uint(500), ethereum.Value.fromBoolean(true)]);
+    .withArgs([ethereum.Value.fromAddress(token)])
+    .returns([ethereum.Value.fromI32(memeIsToken0 ? 0 : -60), ethereum.Value.fromI32(memeIsToken0 ? 60 : 0), ethereum.Value.fromFixedBytes(pool), uint(500), ethereum.Value.fromBoolean(true)]);
   // This block-final tick deliberately differs from each event's price.
   createMockedFunction(CORE, "observation", "observation(address):((uint16,uint16,uint40,uint40,int64,int24,bool))")
-    .withArgs([ethereum.Value.fromAddress(TOKEN)])
+    .withArgs([ethereum.Value.fromAddress(token)])
     .returns([tuple([uint(2), uint(1), uint(100), uint(100), uint(1000), ethereum.Value.fromI32(120), ethereum.Value.fromBoolean(true)])]);
-  mockAccounting();
+  mockAccounting(17, 80, token);
 }
 
-export function marketCreated(memeIsToken0: boolean = true): MarketCreated {
-  const registered = changetype<MarketRegistered>(baseEvent(CORE, 1));
+export function marketCreated(memeIsToken0: boolean = true, token: Address = TOKEN, pool: Bytes = POOL, createdLog: i32 = 10): MarketCreated {
+  const registered = changetype<MarketRegistered>(baseEvent(CORE, createdLog - 9));
   registered.parameters = [
-    new ethereum.EventParam("token", ethereum.Value.fromAddress(TOKEN)),
+    new ethereum.EventParam("token", ethereum.Value.fromAddress(token)),
     new ethereum.EventParam("pairedAsset", ethereum.Value.fromAddress(ASSET)),
-    new ethereum.EventParam("poolId", ethereum.Value.fromFixedBytes(POOL))
+    new ethereum.EventParam("poolId", ethereum.Value.fromFixedBytes(pool))
   ];
   handleMarketRegistered(registered);
-  handleModifyLiquidity(modifyLiquidity(500, memeIsToken0 ? 0 : -60, memeIsToken0 ? 60 : 0, 3));
-  const event = changetype<MarketCreated>(baseEvent(FACTORY, 10));
+  handleModifyLiquidity(modifyLiquidity(500, memeIsToken0 ? 0 : -60, memeIsToken0 ? 60 : 0, createdLog - 7, pool));
+  const event = changetype<MarketCreated>(baseEvent(FACTORY, createdLog));
   event.parameters = [
-    new ethereum.EventParam("token", ethereum.Value.fromAddress(TOKEN)),
+    new ethereum.EventParam("token", ethereum.Value.fromAddress(token)),
     new ethereum.EventParam("pairedAsset", ethereum.Value.fromAddress(ASSET)),
-    new ethereum.EventParam("poolId", ethereum.Value.fromFixedBytes(POOL)),
+    new ethereum.EventParam("poolId", ethereum.Value.fromFixedBytes(pool)),
     new ethereum.EventParam("creator", ethereum.Value.fromAddress(USER)),
     new ethereum.EventParam("devRecipient", ethereum.Value.fromAddress(USER)),
     new ethereum.EventParam("initialSupply", uint(1000)),
@@ -125,15 +126,15 @@ export function poolSwap(multiplier: i32, tick: i32, log: i32): Swap {
   return event;
 }
 
-export function modifyLiquidity(delta: i32, lower: i32, upper: i32, log: i32): ModifyLiquidity {
+export function modifyLiquidity(delta: i32, lower: i32, upper: i32, log: i32, pool: Bytes = POOL): ModifyLiquidity {
   const event = changetype<ModifyLiquidity>(baseEvent(MANAGER, log));
   event.parameters = [
-    new ethereum.EventParam("id", ethereum.Value.fromFixedBytes(POOL)),
+    new ethereum.EventParam("id", ethereum.Value.fromFixedBytes(pool)),
     new ethereum.EventParam("sender", ethereum.Value.fromAddress(OTHER)),
     new ethereum.EventParam("tickLower", ethereum.Value.fromI32(lower)),
     new ethereum.EventParam("tickUpper", ethereum.Value.fromI32(upper)),
     new ethereum.EventParam("liquidityDelta", ethereum.Value.fromSignedBigInt(BigInt.fromI32(delta))),
-    new ethereum.EventParam("salt", ethereum.Value.fromFixedBytes(POOL))
+    new ethereum.EventParam("salt", ethereum.Value.fromFixedBytes(pool))
   ];
   return event;
 }

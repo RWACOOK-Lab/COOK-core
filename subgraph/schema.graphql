@@ -6,17 +6,19 @@ type Protocol @entity(immutable: false) {
   assetRegistry: Bytes!
   poolManager: Bytes!
   swapExecutor: Bytes!
-  platformBeneficiary: Bytes!
+  issuanceFeeRecipient: Bytes!
+  tradeFeeRecipient: Bytes!
+  feeRecipientChanges: [FeeRecipientChange!]! @derivedFrom(field: "protocol")
   registryAdmin: Bytes
   nativeIssuanceFee: BigInt!
-  nativePlatformFeesAccrued: BigInt!
+  nativeIssuanceFeesAccrued: BigInt!
   marketCount: BigInt!
   registeredAssetCount: BigInt!
   swapCount: BigInt!
   buyCount: BigInt!
   sellCount: BigInt!
   holderCount: BigInt!
-  cumulativeNativeFeesClaimed: BigInt!
+  cumulativeIssuanceFeesClaimed: BigInt!
   lastUpdatedBlock: BigInt!
   lastUpdatedTimestamp: BigInt!
 }
@@ -426,7 +428,7 @@ type IncomeClaim @entity(immutable: true) {
   timestamp: BigInt!
 }
 
-type NativeFeeClaim @entity(immutable: true) {
+type IssuanceFeeClaim @entity(immutable: true) {
   id: Bytes!
   beneficiary: Bytes!
   amount: BigInt!
@@ -434,4 +436,22 @@ type NativeFeeClaim @entity(immutable: true) {
   logIndex: BigInt!
   blockNumber: BigInt!
   timestamp: BigInt!
+}
+
+"A global issuance or platform-trade fee recipient change, including initial assignment."
+type FeeRecipientChange @entity(immutable: true) {
+  id: Bytes!
+  protocol: Protocol!
+  feeType: FeeType!
+  previousRecipient: Bytes!
+  newRecipient: Bytes!
+  transactionHash: Bytes!
+  logIndex: BigInt!
+  blockNumber: BigInt!
+  timestamp: BigInt!
+}
+
+enum FeeType {
+  ISSUANCE
+  TRADE
 }

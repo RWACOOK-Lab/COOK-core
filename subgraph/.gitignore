@@ -2,6 +2,7 @@ node_modules/
 build/
 generated/
 subgraph.yaml
+subgraph.fixture.yaml
 .env
 config/*.json
 !config/*.example.json

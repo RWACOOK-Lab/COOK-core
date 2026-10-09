@@ -42,7 +42,11 @@ interface ICookFactory {
         uint128 liquidity,
         uint256 burnedTail
     );
-    event NativePlatformFeesClaimed(address indexed beneficiary, uint256 amount);
+    event IssuanceFeesClaimed(address indexed beneficiary, uint256 amount);
+    event IssuanceFeeRecipientChanged(
+        address indexed previousRecipient, address indexed newRecipient
+    );
+    event TradeFeeRecipientChanged(address indexed previousRecipient, address indexed newRecipient);
 
     error IncorrectNativeFee(uint256 expected, uint256 actual);
     error InvalidPairedAsset();
@@ -61,6 +65,7 @@ interface ICookFactory {
     error NothingToClaim();
     error ReentrantCall();
     error Unauthorized();
+    error InvalidFeeRecipient();
 
     function createMarket(CreateMarketParams calldata params)
         external
@@ -72,12 +77,17 @@ interface ICookFactory {
         view
         returns (CreationPreview memory preview);
 
-    function claimNativePlatformFees() external returns (uint256 amount);
+    function claimIssuanceFees() external returns (uint256 amount);
+    /// @notice Immediately hands over all unclaimed issuance fees and future change authority.
+    function setIssuanceFeeRecipient(address newRecipient) external;
+    /// @notice Immediately hands over all markets' unclaimed platform trade fees and change authority.
+    function setTradeFeeRecipient(address newRecipient) external;
     function core() external view returns (address);
     function assetRegistry() external view returns (address);
     function nativeIssuanceFee() external view returns (uint256);
-    function platformBeneficiary() external view returns (address);
-    function nativePlatformFeesAccrued() external view returns (uint256);
+    function issuanceFeeRecipient() external view returns (address);
+    function tradeFeeRecipient() external view returns (address);
+    function nativeIssuanceFeesAccrued() external view returns (uint256);
     function creatorNonce(address creator) external view returns (uint256);
     function predictTokenAddress(address creator, CreateMarketParams calldata params)
         external

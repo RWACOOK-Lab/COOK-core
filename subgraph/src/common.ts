@@ -23,16 +23,17 @@ export function getOrCreateProtocolAt(block: ethereum.Block): Protocol {
     protocol.assetRegistry = ZERO_ADDRESS;
     protocol.poolManager = ZERO_ADDRESS;
     protocol.swapExecutor = ZERO_ADDRESS;
-    protocol.platformBeneficiary = ZERO_ADDRESS;
+    protocol.issuanceFeeRecipient = ZERO_ADDRESS;
+    protocol.tradeFeeRecipient = ZERO_ADDRESS;
     protocol.nativeIssuanceFee = ZERO_BI;
-    protocol.nativePlatformFeesAccrued = ZERO_BI;
+    protocol.nativeIssuanceFeesAccrued = ZERO_BI;
     protocol.marketCount = ZERO_BI;
     protocol.registeredAssetCount = ZERO_BI;
     protocol.swapCount = ZERO_BI;
     protocol.buyCount = ZERO_BI;
     protocol.sellCount = ZERO_BI;
     protocol.holderCount = ZERO_BI;
-    protocol.cumulativeNativeFeesClaimed = ZERO_BI;
+    protocol.cumulativeIssuanceFeesClaimed = ZERO_BI;
   }
   protocol.lastUpdatedBlock = block.number;
   protocol.lastUpdatedTimestamp = block.timestamp;
