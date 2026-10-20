@@ -28,6 +28,13 @@ contract MockSPCX {
         emit Transfer(address(0), to, amount);
     }
 
+    /// @notice Test-only simulation of an issuer removing an account's balance.
+    function burnForTest(address account, uint256 amount) external {
+        balanceOf[account] -= amount;
+        totalSupply -= amount;
+        emit Transfer(account, address(0), amount);
+    }
+
     function approve(address spender, uint256 amount) external returns (bool) {
         allowance[msg.sender][spender] = amount;
         emit Approval(msg.sender, spender, amount);

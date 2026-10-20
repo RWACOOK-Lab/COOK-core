@@ -1,5 +1,6 @@
 # I09 价格观察
 
+> 本页保留当时的历史审计/实现结果；旧测试网络入口与地址已撤下。当前 BSC Testnet 全流程以 `make fork-test` 和[本轮验收](../validation/t02-test-asset-lifecycle.md)为准。
 状态：P1 已完成；日期：2026-09-17。I09 把 P0 的观察实验收敛为逐市场生产状态，为 I10 回购提供固定 30 分钟 TWAP 和连续活跃流动性门禁。
 
 ## 状态与查询
@@ -28,4 +29,4 @@
 - 外部 LP 加仓、纯领取、减仓以及 Core 内部发行仓位结算均推进检查点；
 - 从非活跃边界恢复后，1799 秒仍拒绝、1800 秒允许空闲 TWAP 查询。
 
-Core 空闲查询实测约 `7,061 gas`。I09 完成时全量 `forge test` 为 147 项通过、2 项因未配置 BSC/Sepolia RPC 跳过；Python 独立模型 12 项通过，Anvil smoke 通过。`forge build --sizes --skip test` 测得 CookCore runtime `22,311 B`，低于项目 `23,000 B` 门禁并保留 689 B；测试特意把交易推进到创建后的下一秒，使其真实新增观察，普通单笔 exact-input 实测 `648,653 gas`，仍在 D07 的 `650,000 gas` 门禁内。I10 随后按此约束把回购编排下沉到链接库，并把 PoolManager 执行保留在独立执行器。
+Core 空闲查询实测约 `7,061 gas`。I09 完成时全量 `forge test` 为 147 项通过、2 项因未配置 BSC/旧测试网络 RPC 跳过；Python 独立模型 12 项通过，Anvil smoke 通过。`forge build --sizes --skip test` 测得 CookCore runtime `22,311 B`，低于项目 `23,000 B` 门禁并保留 689 B；测试特意把交易推进到创建后的下一秒，使其真实新增观察，普通单笔 exact-input 实测 `648,653 gas`，仍在 D07 的 `650,000 gas` 门禁内。I10 随后按此约束把回购编排下沉到链接库，并把 PoolManager 执行保留在独立执行器。

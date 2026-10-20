@@ -22,6 +22,11 @@ import {
 } from "ethers";
 
 import { createRpcProvider, normalizeRpcTimeout } from "./rpc-provider.mjs";
+import { deploymentErrorSummary } from "./deployment-error.mjs";
+import {
+    ensureStoveGateway, normalizeStoveGateway, preflightStoveGateway,
+    stoveGatewayIdentity, validateStoveEvidence
+} from "./stove-gateway.mjs";
 
 const EXPECTED_HOOK_FLAGS = 0x2fccn;
 const HOOK_MASK = 0x3fffn;
@@ -144,6 +149,7 @@ export function normalizeConfig(raw, environment = process.env) {
         deployTestAssets,
         deployAssetRegistry,
         assetRegistry,
+        stoveGateway: normalizeStoveGateway(raw.stoveGateway, raw.chainId),
         nativeIssuanceFee,
         issuanceFeeRecipient: address(raw.issuanceFeeRecipient, "issuanceFeeRecipient"),
         tradeFeeRecipient: address(raw.tradeFeeRecipient, "tradeFeeRecipient"),
@@ -272,7 +278,8 @@ function publicConfig(config, deployer) {
         nativeIssuanceFee: config.nativeIssuanceFee.toString(),
         issuanceFeeRecipient: config.issuanceFeeRecipient,
         tradeFeeRecipient: config.tradeFeeRecipient,
-        confirmations: config.confirmations
+        confirmations: config.confirmations,
+        ...stoveGatewayIdentity(config.stoveGateway)
     };
 }
 
@@ -318,9 +325,17 @@ export async function loadOrCreateState(config, deployer) {
         );
     }
     if (state !== undefined && state.configFingerprint !== fingerprint) {
-        throw new Error(
-            `existing deployment manifest ${outputPath} belongs to different configuration`
-        );
+        // Allow adding the independent Gateway to a matching legacy COOK checkpoint.
+        // All original deployment inputs still have to match exactly.
+        if (config.stoveGateway && !state.config?.stoveGateway && !state.contracts.stoveGateway
+            && state.configFingerprint === configFingerprint({ ...config, stoveGateway: null }, deployer)) {
+            state.config = publicConfig(config, deployer);
+            state.configFingerprint = fingerprint;
+        } else {
+            throw new Error(
+                `existing deployment manifest ${outputPath} belongs to different configuration`
+            );
+        }
     }
     state ??= {
         schemaVersion: MANIFEST_SCHEMA_VERSION,
@@ -740,9 +755,13 @@ export async function deployCook(config, { build = true, provider: providedProvi
     if (build) {
         execFileSync("forge", ["build"], { cwd: REPOSITORY_ROOT, stdio: "inherit" });
     }
-    const provider = providedProvider ?? createRpcProvider(config);
+    const provider = providedProvider ?? createRpcProvider(config, { cacheTimeout: -1 });
     try {
         await preflightNetwork(config, provider);
+        const stoveHashes = await preflightStoveGateway(config.stoveGateway, provider);
+        if (config.stoveGateway) {
+            await validateStoveEvidence(config.stoveGateway, config.chainId, stoveHashes);
+        }
         const baseWallet = new Wallet(config.privateKey, provider);
         const wallet = new NonceManager(baseWallet);
         const { outputPath, state } = await loadOrCreateState(config, baseWallet.address);
@@ -849,6 +868,10 @@ export async function deployCook(config, { build = true, provider: providedProvi
             },
             assetRegistry
         );
+        if (config.stoveGateway) {
+            const artifact = await readArtifact("src/CookStoveGateway.sol", "CookStoveGateway");
+            await ensureStoveGateway(context, artifact, () => checkpoint(outputPath, state));
+        }
         state.status = "complete";
         state.completedAt = new Date().toISOString();
         state.hookFlags = "0x2fcc";
@@ -896,7 +919,7 @@ async function main() {
 
 if (process.argv[1] !== undefined && path.resolve(process.argv[1]) === SCRIPT_PATH) {
     main().catch((error) => {
-        console.error(error.stack ?? error.message);
+        console.error(`COOK deployment failed: ${deploymentErrorSummary(error).message}`);
         process.exitCode = 1;
     });
 }

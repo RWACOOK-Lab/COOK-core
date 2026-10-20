@@ -23,6 +23,75 @@ type Protocol @entity(immutable: false) {
   lastUpdatedTimestamp: BigInt!
 }
 
+"Optional Stove gateway state and statistics, separate from COOK AMM accounting."
+type StoveGateway @entity(immutable: false) {
+  id: Bytes!
+  router: Bytes!
+  owner: Bytes!
+  paused: Boolean!
+  tradeCount: BigInt!
+  buyCount: BigInt!
+  sellCount: BigInt!
+  lastUpdatedBlock: BigInt!
+  lastUpdatedTimestamp: BigInt!
+  assets: [StoveGatewayAsset!]! @derivedFrom(field: "gateway")
+  assetSupportChanges: [StoveAssetSupportChange!]! @derivedFrom(field: "gateway")
+  trades: [StoveTrade!]! @derivedFrom(field: "gateway")
+}
+
+"Settlement statistics for one gateway and one asset, without mixing token raw units."
+type StoveGatewayAsset @entity(immutable: false) {
+  id: Bytes!
+  gateway: StoveGateway!
+  assetToken: Bytes!
+  supported: Boolean!
+  tradeCount: BigInt!
+  buyCount: BigInt!
+  sellCount: BigInt!
+  cumulativeAssetVolume: BigInt!
+  lastUpdatedBlock: BigInt!
+  lastUpdatedTimestamp: BigInt!
+  trades: [StoveTrade!]! @derivedFrom(field: "gatewayAsset")
+  supportChanges: [StoveAssetSupportChange!]! @derivedFrom(field: "gatewayAsset")
+}
+
+"An owner update to a gateway's settlement asset whitelist, including initial support."
+type StoveAssetSupportChange @entity(immutable: true) {
+  id: Bytes!
+  gateway: StoveGateway!
+  gatewayAsset: StoveGatewayAsset!
+  assetToken: Bytes!
+  supported: Boolean!
+  transactionHash: Bytes!
+  logIndex: BigInt!
+  blockNumber: BigInt!
+  timestamp: BigInt!
+}
+
+"A Stove mint/redeem with actual caller settlement, all amounts in raw token units."
+type StoveTrade @entity(immutable: true) {
+  id: Bytes!
+  gateway: StoveGateway!
+  gatewayAsset: StoveGatewayAsset!
+  assetToken: Bytes!
+  quoteId: Bytes!
+  caller: Bytes!
+  stockToken: Bytes!
+  isBuy: Boolean!
+  inputToken: Bytes!
+  outputToken: Bytes!
+  amountInSpent: BigInt!
+  amountOutReceived: BigInt!
+  amountRefunded: BigInt!
+  "Actual Router fee in settlement-token raw units; absent when receipt evidence cannot be uniquely matched."
+  feeAmount: BigInt
+  feeToken: Bytes
+  transactionHash: Bytes!
+  logIndex: BigInt!
+  blockNumber: BigInt!
+  timestamp: BigInt!
+}
+
 "A paired Stove asset known to COOK's AssetRegistry or used by a market."
 type Asset @entity(immutable: false) {
   id: Bytes!

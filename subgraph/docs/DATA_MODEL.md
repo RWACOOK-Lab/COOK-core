@@ -14,8 +14,26 @@
 | `Swap` | tx hash + log index | COOK 用户成交净结算 |
 | `PoolSwap` | tx hash + log index | V4 原始 swap，包含用户成交与回购 |
 | `MarketHourData` / `MarketDayData` | token + period | OHLC、成交量和 COOK 费 |
+| `StoveGateway` | Gateway 地址 | 可选 Stove router 绑定、owner、暂停状态和成交计数 |
+| `StoveGatewayAsset` | Gateway 地址 + assetToken 地址 | 当前是否支持该结算资产、独立 raw 成交量和买卖计数 |
+| `StoveAssetSupportChange` | tx hash + log index | 结算资产初始启用、后续新增和移除历史 |
+| `StoveTrade` | tx hash + log index | Stove mint/redeem 的 quote、调用者、实际输入/输出和退款 |
 
 所有事件型实体均使用 `transactionHash + logIndex` 作为 ID，可在同一交易内稳定区分多笔 batch swap 或多条记账事件。
+
+## Stove Gateway
+
+仅在 manifest 启用 Gateway 时索引。`StoveTrade` 直接保留 `TradeExecuted` 的 `quoteId`、`caller`、`stockToken`、`isBuy`、`inputToken`、`outputToken`、`amountInSpent`、`amountOutReceived` 和 `amountRefunded`。同一笔交易的不同 log 使用独立 ID，`quoteId` 不作为实体主键。
+
+`feeAmount` / `feeToken` 是可空的 Router 实际费用证据。Gateway 事件本身不含手续费；handler 通过同笔 receipt 内的可信 Router `BuyExecuted` / `SellExecuted` 关联 quote ID、Gateway caller、用户 recipient、方向与实际股票数量。Router 日志必须出现在对应 Gateway 日志之前。无回执、缺失或歧义证据、日志字段不匹配时两字段保持 `null`，不会把报价费用当作已收费用，也不会把未知费用记为零。费用使用 `assetToken` 的 raw unit，和 redeem 的股票输入单位不同。
+
+`StoveGatewayAsset.supported` 由 `AssetSupportUpdated` 逐事件维护，构造函数也会为初始默认结算资产发出启用事件。管理员移除资产后，该资产的买入和卖出均被禁止；实体、交易和累计统计继续保留，重新启用也不会清零。`StoveAssetSupportChange` 保留所有启用和移除事件。查询当前白名单使用 `StoveGateway.assets(where: { supported: true })`；不加过滤可查已移除资产的历史统计。白名单允许交易仍需 Stove 在该链提供对应资产的有效报价，不表示 USDT/USDC 可以在同一链自由互换。
+
+所有金额为各自 token 的 raw unit。买入时 input 是报价中的结算资产，output 是 `stockToken`；卖出相反。`StoveTrade.assetToken` 从买入的 `inputToken` / 卖出的 `outputToken` 得到，`gatewayAsset` 关联该 Gateway 与该资产的统计。`amountInSpent` 已扣除退款，`amountOutReceived` 是调用者实际收到的净额，不是 Router 返回的估计值。`StoveGatewayAsset.cumulativeAssetVolume` 在买入累计 `amountInSpent`，在卖出累计 `amountOutReceived`；不同资产 raw unit 不相加。Gateway 总体只累计交易笔数，查询金额必须选择具体资产。资产统计首次建立时初始化为零。
+
+Stove mint/redeem 不创建 `Market`、`Swap`、`PoolSwap` 或 K 线，也不改变现有 `Protocol`、`Asset`、`Market` 的 COOK AMM 统计。股币地址独立保存在 `stockToken: Bytes!`，不要求它已登记于 COOK AssetRegistry。
+
+`StoveGateway.owner` 从部署区块的 `OwnershipTransferred` 起逐事件更新，`paused` 由 `Paused` / `Unpaused` 更新；router 从合约 immutable 读取。白名单不通过区块末 `eth_call` 读取，避免同一区块增删操作污染逐事件状态。owner、paused、supported 和累计计数都是索引快照，发交易前仍需 RPC 查询当前状态。签名、ticker、报价有效期不在 `TradeExecuted` 中，须由 Stove 报价服务和链上执行校验。
 
 ## 金额与成交量
 

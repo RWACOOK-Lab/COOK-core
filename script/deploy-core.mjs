@@ -9,6 +9,8 @@ import { parse as parseYaml } from "yaml";
 
 import { deployCook, normalizeConfig, validateAssetRegistryAdmin } from "../tools/deploy-cook.mjs";
 import { createRpcProvider, normalizeRpcTimeout } from "../tools/rpc-provider.mjs";
+import { deploymentErrorSummary } from "../tools/deployment-error.mjs";
+import { stoveGatewayIdentity } from "../tools/stove-gateway.mjs";
 
 const SCRIPT_PATH = fileURLToPath(import.meta.url);
 const REPOSITORY_ROOT = path.resolve(path.dirname(SCRIPT_PATH), "..");
@@ -159,10 +161,12 @@ export function normalizeDeploymentConfig(raw, environment = process.env) {
             issuanceFeeRecipient: publicConfig.initialization.issuanceFeeRecipient,
             tradeFeeRecipient: publicConfig.initialization.tradeFeeRecipient,
             confirmations: publicConfig.confirmations,
+            stoveGateway: raw.stoveGateway,
             output: checkpoint
         },
         environment
     );
+    Object.assign(publicConfig, stoveGatewayIdentity(deployConfig.stoveGateway));
     return { deploymentName, publicConfig, deployConfig, checkpoint, report };
 }
 
@@ -188,6 +192,12 @@ function contractRecord(result, key, label) {
 export async function deployConfiguredNetwork({ configPath, build = true }) {
     const { raw } = await readDeploymentConfig(configPath);
     const selected = normalizeDeploymentConfig(raw);
+    if (selected.deployConfig.stoveGateway?.releaseGate) {
+        selected.deployConfig.stoveGateway.releaseGate.evidencePath = path.resolve(
+            path.dirname(path.resolve(REPOSITORY_ROOT, configPath)),
+            selected.deployConfig.stoveGateway.releaseGate.evidencePath
+        );
+    }
     const provider = createRpcProvider(selected.deployConfig, {
         cacheTimeout: -1
     });
@@ -228,7 +238,10 @@ export async function deployConfiguredNetwork({ configPath, build = true }) {
                 issuanceFeeRecipient: selected.publicConfig.initialization.issuanceFeeRecipient,
                 tradeFeeRecipient: selected.publicConfig.initialization.tradeFeeRecipient,
                 nativeIssuanceFee: selected.publicConfig.initialization.nativeIssuanceFee,
-                nativeIssuanceFeeWei: selected.publicConfig.initialization.nativeIssuanceFeeWei
+                nativeIssuanceFeeWei: selected.publicConfig.initialization.nativeIssuanceFeeWei,
+                ...(result.contracts.stoveGateway ? {
+                    stoveGateway: selected.publicConfig.stoveGateway
+                } : {})
             },
             currentFeeRecipients: result.currentFeeRecipients,
             contracts: {
@@ -238,7 +251,22 @@ export async function deployConfiguredNetwork({ configPath, build = true }) {
                 },
                 cookSwapExecutor: contractRecord(result, "executor", "CookSwapExecutor"),
                 cookCore: contractRecord(result, "core", "CookCore"),
-                cookFactory: contractRecord(result, "factory", "CookFactory")
+                cookFactory: contractRecord(result, "factory", "CookFactory"),
+                ...(result.contracts.stoveGateway ? {
+                    stoveGateway: {
+                        ...contractRecord(result, "stoveGateway", "CookStoveGateway"),
+                        router: result.contracts.stoveGateway.router,
+                        initialAssetToken: result.contracts.stoveGateway.initialAssetToken,
+                        initialAssetSupported: result.contracts.stoveGateway.initialAssetSupported,
+                        constructorOwner: result.contracts.stoveGateway.constructorOwner,
+                        ...(result.contracts.stoveGateway.additionalAssetToken ? {
+                            additionalAssetToken: result.contracts.stoveGateway.additionalAssetToken,
+                            additionalAssetSupported: result.contracts.stoveGateway.additionalAssetSupported
+                        } : {}),
+                        owner: result.contracts.stoveGateway.owner,
+                        paused: result.contracts.stoveGateway.paused
+                    }
+                } : {})
             },
             verification: {
                 chainIdMatched: true,
@@ -247,7 +275,8 @@ export async function deployConfiguredNetwork({ configPath, build = true }) {
                 assetRegistryAdminVerified: true,
                 immutableBindingsMatched: true,
                 feeRecipientsVerified: true,
-                hookPermissionsMatched: result.hookFlags === "0x2fcc"
+                hookPermissionsMatched: result.hookFlags === "0x2fcc",
+                ...(result.contracts.stoveGateway ? { stoveGatewayBindingsMatched: true } : {})
             }
         };
 
@@ -260,6 +289,7 @@ export async function deployConfiguredNetwork({ configPath, build = true }) {
         console.log(`Executor: ${report.contracts.cookSwapExecutor.address}`);
         console.log(`Core: ${report.contracts.cookCore.address}`);
         console.log(`Factory: ${report.contracts.cookFactory.address}`);
+        if (report.contracts.stoveGateway) console.log(`StoveGateway: ${report.contracts.stoveGateway.address}`);
         console.log(`Final report (no transaction records): ${reportPath}`);
         return { report, reportPath, checkpointPath: path.resolve(REPOSITORY_ROOT, selected.checkpoint) };
     } finally {
@@ -285,7 +315,7 @@ async function main() {
 
 if (process.argv[1] !== undefined && path.resolve(process.argv[1]) === SCRIPT_PATH) {
     main().catch((error) => {
-        console.error(error.stack ?? error.message);
+        console.error(`COOK core deployment failed: ${deploymentErrorSummary(error).message}`);
         process.exitCode = 1;
     });
 }

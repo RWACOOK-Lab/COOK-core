@@ -25,7 +25,7 @@ Stove：本次没有取得可核验的股币登记合约、正式 ABI、BSC 地�
 
 **已核验。** Uniswap 官方部署表包含 BNB Smart Chain（chain ID 56）的 PoolManager、PositionManager、Quoter、StateView、Universal Router 等地址。部署时应重新匹配网络、地址和具体版本，不能假定跨链同址。[官方 V4 部署表](https://developers.uniswap.org/docs/protocols/v4/deployments#bnb-smart-chain-56)
 
-**2026-09-16 测试网补充核验。** 用户选用 Ethereum Sepolia（chain ID 11155111）作为公共测试网。官方部署表列出的 PoolManager 为 `0xE03A1074c86CFeDd5C142C4F04F1a1536e203543`，PositionManager 为 `0x429ba70129df741B2Ca2a85BC3A2a3328e5c09b4`，并包含该链的 Quoter、StateView、Universal Router 与 Permit2。这是官方页面核对记录，尚未完成 RPC 字节码、源码修订和合约绑定核验；上述后续工作属于 D02。测试使用 mockSPCX，正式 BSC 接入仍须独立回归。[官方 Sepolia 部署表](https://developers.uniswap.org/docs/protocols/v4/deployments#sepolia-11155111)
+**当前测试网安排（2026-10-17）。** BSC Testnet（chain ID 97）的完整 V4 由锁定官方源码部署，包含 PoolManager、Permit2、PositionDescriptor、PositionManager、StateView。`make fork-test` 在测试网状态的 localhost fork 上核验并复用既有 V4 清单，按真实部署配置部署 Registry/Cook/Gateway，默认用部署钱包已有 USDT 买入 2 股 TSLAs 后验证 Cook 完整生命周期；不重新部署 V4，不请求 USDC 报价。早期自部署 V4 / Mock 资产演练保留为历史记录；公网地址从实际部署报告读取，本地 fork 结果不作为公网部署确认。
 
 **已核验。** PoolManager 是多个池共享的管理合约；池以 PoolId 区分。PositionManager 把外部用户的仓位表现为 NFT，并校验所有者/授权者权限。零流动性变化也可用于结算仓位费用。[PoolManager 概念](https://developers.uniswap.org/docs/protocols/v4/concepts/poolmanager)、[PositionManager 源码](https://github.com/Uniswap/v4-periphery/blob/main/src/PositionManager.sol)
 

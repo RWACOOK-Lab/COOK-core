@@ -1,6 +1,6 @@
 # COOK V1 合约联调手册
 
-状态：按独立手续费收款与换址逻辑刷新；日期：2026-10-08。本文面向前端、索引器、脚本和联调测试。当前仓库尚未公布 COOK 的 Sepolia/BSC 部署地址；发布前仍须固定真实 Stove 适配、部署参数和审计后的地址。
+状态：按回购收入门槛与领取背书修订刷新；日期：2026-10-14。本文面向前端、索引器、脚本和联调测试。本轮验收见[修复记录](../reviews/external-audit-remediation-2026-10-14.md)。当前仓库尚未公布 COOK 的 BSC Testnet 公网部署地址；发布前仍须固定真实 Stove 适配、部署参数和审计后的地址。
 
 ## 1. ABI、单位与身份
 
@@ -10,7 +10,7 @@
 - [`abi/ICookCore.json`](../../abi/ICookCore.json)：市场查询、COOK 报价/交易、领取、发行收益结算和回购；
 - [`abi/ICookToken.json`](../../abi/ICookToken.json)：ERC-20、销毁、holder 查询与领取。
 
-执行 `make abi` 可从当前编译产物统一生成公开接口、Subgraph 和 TO-MM ABI，执行 `make abi-check` 检查一致性。Hook 回调、Token/Core 内部记账回调和 `CookSwapExecutor` 不属于用户 ABI。
+执行 `make abi` 可从当前编译产物统一生成公开接口和 Subgraph ABI，执行 `make abi-check` 检查一致性。Hook 回调、Token/Core 内部记账回调和 `CookSwapExecutor` 不属于用户 ABI。
 
 所有金额都是对应 Token 的 raw unit。MEME 固定 18 decimals；当前发行支持 6、8、18 decimals 的配对股币。供应档位为 21,000,000、1,000,000,000、10,000,000,000 MEME。`initialFdv`、交易输入/输出、费用和领取额都不能先按 18 位统一后再传入。
 
@@ -91,7 +91,7 @@ Core 内部使用的方向可供客户端检查：买入时 `zeroForOne = !memeI
 
 `AccountingView` 中：
 
-- `MarketView.buybackIncomeCheckpoint`、`buybackIncomeRefreshMinimum` 与 `consecutiveBuybacks` 描述回购收入代际；连续计数达到 2 后，新增普通交易费必须至少达到 refresh minimum 才能再次成功；Creator 的仓位收入不刷新回购额度；
+- `MarketView.buybackIncomeCheckpoint` 是最近一次成功回购时的累计普通交易费；`buybackIncomeRefreshMinimum` 是本代成功回购的最大实际支出，微量成功不会降低它。第二次成功将 `consecutiveBuybacks` 增至 2；已有两次后，新增普通交易费必须至少达到该门槛，下一次成功才开启新代际，计数为 1、门槛为当次实际支出。每次成功更新 checkpoint，Creator 的仓位收入不参与刷新；
 
 - `holderCollecting` 是本小时新归集的持币分红；`holderReleasing` 是当前释放批次尚未释放的金额。LP 奖励已在成交时捐入 V4，不占用 Core 的待释放余额。`holderRescheduleReserve` 正常为零：holder 空窗，或有效供应严格低于 holder 流首次预算供应基准 1% 时，未释放额转入 `buybackBudget`；
 - `buybackBudget`、`devClaimable`、`platformClaimable` 是当前可用/可领余额；
@@ -107,6 +107,8 @@ Factory 的 `claimIssuanceFees()` 仅当前 `issuanceFeeRecipient` 可以调用�
 领取入口缓存当前收款人，转账及领取事件使用该快照；即使收款合约在回调中换址，该笔仍付给快照地址，之后的领取使用新地址。`settleLaunchPosition(token)` 和 `executeBuyback(token)` 同样无需权限且没有调用者奖励。
 
 任何人可调用 `settleLaunchPosition(token)`，把发行仓位实际赚得的股币和 MEME 计入 Creator 的待领取余额；该入口不提取仓位本金。只有 `market(token).creator` 可以调用 `claimCreatorIncome(token)`，两种收益直接转到其固定地址。发行仓位收益不进入 holder、回购、Dev 或平台账本。
+
+Holder、Dev、平台及 Creator 的股币领取均在付款前后检查 Core 对该股币的共享负债背书。即使单笔余额足够，`balanceOf(Core) < pairedAssetLiability` 仍以 `InsufficientAssetBacking` 整笔回滚，权益、负债和转账恢复；客户端应展示资产异常并停止自动重试。Creator 待领股币为零时仍可领取纯 MEME。查询得到的应得额不代表异常资产此刻可以支付；解冻或补足背书后再重新检查。
 
 ## 5. 事件与错误
 
@@ -144,20 +146,17 @@ Factory 的 `claimIssuanceFees()` 仅当前 `issuanceFeeRecipient` 可以调用�
 | COOK 报价 | `CookCore.previewExactInput` | canonical 净输出与 COOK 实收费口径 |
 | COOK 买卖 | `CookCore.exactInput` / `batchExactInput` | 唯一支持交易入口 |
 | ERC-20 授权 | `CookCore.swapExecutor()` 返回地址 | 仅授权目标，不是用户调用入口 |
-| 外部 LP | 官方 V4 PositionManager | 使用固定 canonical PoolKey；LP NFT 不由 COOK 托管 |
-| 池/协议读取 | Core 查询；可选官方 StateView | StateView 只读原始池状态 |
-| 原始池报价 | 官方 Quoter 仅作诊断 | 不包含 COOK 费和净输出，不能替代 Core 报价 |
+| 外部 LP | 官方源码自部署的 V4 PositionManager | 使用固定 canonical PoolKey；LP NFT 不由 COOK 托管 |
+| 池/协议读取 | Core 查询；自部署 StateView | StateView 只读原始池状态 |
+| 原始池报价 | 原始 V4 Quoter 不支持 COOK Hook | 不能替代 Core 报价，不作为本次部署组件 |
 | Universal Router/直接 PoolManager/其他 Router | 不支持 COOK 买卖 | 缺少受信执行 marker，Hook 会拒绝 |
 | Permit2 | 不用于 V1 COOK 结算 | 用户直接授权 SwapExecutor |
 
-仓库当前固定的官方 V4 外围地址如下；它们不是 COOK 的部署地址：
+BSC Testnet（97）的 PoolManager、Permit2、PositionDescriptor、PositionManager 和 StateView 由 `make deploy-uni` 自部署，地址、runtime hash 与构造绑定读取 `deployments/uniswap-v4/bsc-testnet.json`。COOK 仍需 `make deploy-core` 并登记资产，部署报告按 `deploy/config.yaml` 的 `output` 写入 `deployments/core/deployment.json`；公共网络地址和交易证据须以实际部署核验结果为准。
 
-| 网络 | PoolManager | PositionManager | StateView | Quoter | Universal Router | Permit2 |
-| --- | --- | --- | --- | --- | --- | --- |
-| Ethereum Sepolia (11155111) | `0xE03A1074c86CFeDd5C142C4F04F1a1536e203543` | `0x429ba70129df741B2Ca2a85BC3A2a3328e5c09b4` | `0xE1Dd9c3fA50EDB962E442f60DfBc432e24537E4C` | `0x61B3f2011A92d183C7dbaDBdA940a7555Ccf9227` | `0x7DfD4F31be6814D2906BDE155c3e1B146EAc1468` | `0x000000000022D473030F116dDEE9F6B43aC78BA3` |
-| BSC (56) | `0x28e2Ea090877bF75740558f6BFB36A5ffeE9e9dF` | `0x7A4a5c919aE2541AeD11041A1AEeE68f1287f95b` | `0xd13Dd3D6E93f276FAfc9Db9E6BB47C1180aeE0c4` | `0x9F75dD27D6664c475B90e105573E550ff69437B0` | `0x8B844f885672f333Bc0042cB669255f93a4C1E6b` | `0x000000000022D473030F116dDEE9F6B43aC78BA3` |
+外部 LP 需 ERC20 → Permit2 → PositionManager 双层授权。Cook 交易只授权 SwapExecutor 并调用 Core，不能用 Universal Router 或原始 V4 Quoter 替代。完整本地演练的地址只属于本次 fork，不能作为公网地址。
 
-BSC 生产接入仍须通过 P2 的真实 Stove 回归和发布复核，不应仅凭本表广播部署。
+BSC 主网接入仍须通过 P2 的真实 Stove 回归和发布复核。
 
 ## 7. 本地端到端复现
 
@@ -172,6 +171,9 @@ forge test --match-path test/integration/CookLpRewards.t.sol
 forge test --match-path test/integration/CookLaunchSettlement.t.sol
 forge test --match-path test/integration/CookBuyback.t.sol
 make anvil-smoke
+make fork-test
 ```
 
-上述流程复现创建、交易、holder/LP 收益、Creator 发行仓位费用结算与回购。`make t02-fork` 在本地运行 Sepolia 官方 V4 固定区块 fork 生命周期测试，不向公共 Sepolia 广播；审计后的地址与字节码发布包仍待完成。
+上述流程复现创建、交易、Holder/LP 收益、Creator 发行仓位费用结算与回购。`make fork-test` 在 BSC Testnet 状态的本地 fork 中复用既有 V4，按 `DEPLOY_CONFIG`（默认 `deploy/config.yaml`）部署真实 Registry、Cook 和 Gateway，默认用部署钱包已有 USDT 买入 2 股 TSLAs（最多 3 股）后执行完整生命周期与独立数值验收，不请求 USDC 报价；Gateway 的可选 USDC 白名单独立保留。
+
+该入口需要配置的部署私钥、Stove API Key/Secret、股票列表 URL 和可持续读取固定源块状态的 RPC；RPC 优先级为 `forkTest.rpcUrlEnv`、非空 `BSC_TESTNET_FORK_RPC_URL`、生产 `rpcUrlEnv`。Anvil 仅注入本地 BNB，所有链上写交易只发送 localhost，不代表公网部署或主网准入完成。详见[完整说明](../validation/fork-test-guide.md)。

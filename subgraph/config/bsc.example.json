@@ -7,5 +7,6 @@
   "factoryStartBlock": 0,
   "coreStartBlock": 0,
   "registryStartBlock": 0,
-  "poolManagerStartBlock": 0
+  "poolManagerStartBlock": 0,
+  "chainId": 56
 }

@@ -1,5 +1,6 @@
 # P1 实现复查与优化记录
 
+> 本页保留当时的历史审计/实现结果；旧测试网络入口与地址已撤下。当前 BSC Testnet 全流程以 `make fork-test` 和[本轮验收](../validation/t02-test-asset-lifecycle.md)为准。
 日期：2026-09-18。复查基线为 `d682382...5ecb4fe`，覆盖 I01–I11、T02 当前产物及其
 正式合约、部署器、测试和文档。规格来源为 TODO 的 P1 清单、产品设计、实施计划、
 D03–D05/D07 及 I01–I11 实施记录。
@@ -44,7 +45,7 @@ D03–D05/D07 及 I01–I11 实施记录。
 
 I01–I11 的其余正式行为与冻结规格总体一致，未发现实质范围蔓延。但“P1 全部完成”与仓库
 证据不一致：TODO 明确只关闭了 I01–I11，T02–T05 和 G2 仍未关闭。T02 尚缺 BSC 固定 fork
-与 Sepolia 广播证据；T03 尚缺正式合约的 stateful handler/invariant suite；T04 尚缺 D07 要求
+与 旧测试网络 广播证据；T03 尚缺正式合约的 stateful handler/invariant suite；T04 尚缺 D07 要求
 的深池、正常池、薄池连续预算和完整操纵 P&L 仿真；T05 尚缺最终攻击面与压力验收记录。
 这些属于后续验收工作，不能用现有定向单测代替或直接勾选。
 
@@ -54,5 +55,5 @@ I01–I11 的其余正式行为与冻结规格总体一致，未发现实质范�
 production 高严重度 lint 通过；Solidity 209 项通过、0 失败、3 跳过；Python 独立模型 13 项
 及 Node 部署/ABI 测试 13 项全部通过；Anvil 真实部署、零新增交易的二次恢复、绑定验证和
 市场创建通过。Core runtime 为 22,619 B，低于 23,000 B 项目门禁 381 B；新增初始化权限及
-当前链接库图已纳入真实 CREATE/CREATE2 salt 挖掘和部署测试。无 RPC 时固定 BSC/Sepolia
-fork 与 Sepolia 全周期用例按设计跳过，不构成 T02 的远端验收证据。
+当前链接库图已纳入真实 CREATE/CREATE2 salt 挖掘和部署测试。无 RPC 时固定 BSC/旧测试网络
+fork 与 旧测试网络 全周期用例按设计跳过，不构成 T02 的远端验收证据。

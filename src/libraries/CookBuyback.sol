@@ -116,7 +116,9 @@ library CookBuyback {
             ? 1
             : market.consecutiveBuybacks + 1;
         market.buybackIncomeCheckpoint = uint128(cumulativeIncome);
-        market.buybackIncomeRefreshMinimum = actualSpent;
+        if (market.consecutiveBuybacks == 1 || actualSpent > market.buybackIncomeRefreshMinimum) {
+            market.buybackIncomeRefreshMinimum = actualSpent;
+        }
         execution.state = CookTypes.ExecutionState.Idle;
         execution.activeToken = address(0);
 

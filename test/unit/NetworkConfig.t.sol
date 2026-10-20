@@ -13,9 +13,13 @@ contract NetworkConfigHarness {
 contract NetworkConfigTest is Test {
     NetworkConfigHarness internal harness = new NetworkConfigHarness();
 
-    function test_knownChainsAreBoundSeparately() external view {
+    function test_officialBscDeploymentIsBound() external view {
         assertEq(harness.manager(56), 0x28e2Ea090877bF75740558f6BFB36A5ffeE9e9dF);
-        assertEq(harness.manager(11_155_111), 0xE03A1074c86CFeDd5C142C4F04F1a1536e203543);
+    }
+
+    function test_bscTestnetRequiresADeploymentManifest() external {
+        vm.expectRevert(abi.encodeWithSelector(NetworkConfig.UnsupportedChain.selector, 97));
+        harness.manager(97);
     }
 
     function test_unknownChainFailsClosed() external {

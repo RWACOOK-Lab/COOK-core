@@ -1,39 +1,41 @@
-# T02 测试资产全周期验收记录
+# 测试资产全周期验收清单
 
-状态：2026-10-08 独立手续费收款变更后的完整重跑通过；负责人：Codex。本页仅记录本轮实际结果。
+当前执行协议为 [BSC Testnet fork-test 完整流程](fork-test-guide.md)，入口 `make fork-test` 已改为复用既有 V4、读取真实部署配置、部署 Cook/Gateway 并买入 Stove ShareToken 后跑完整生命周期。新版 USDT 正式路径已实测通过，结果见上述完整流程说明；下文均为 2026-10-15 自部署 V4 / Mock 资产旧流程的历史记录，不能替代新版证据。
 
-T02 按 [完整流程说明](t02-sepolia-fork-lifecycle-guide.md) 执行；每次 `make t02-fork` 在启动时最新 Sepolia 区块建立隔离 Anvil fork，所有状态修改和交易仅发送到 localhost。
+每次运行以 `deployments/fork-test/<UTC timestamp-pid>/evidence.json` 为准；只有 runner 退出码为 0、`result.status=passed`、全部 `checks[].passed=true`、预期失败命中指定错误，才能判定该次演练通过。具体区块、地址、交易数和断言数必须读取实际产物，不沿用旧网络统计。
 
-## 本轮验收范围
+## 2026-10-15 BSC Testnet fork 实测
 
-- 25 个经零余额、零 nonce、无 code 检查的本地角色账户，包含独立发行费/交易费初始及新收款人。
-- 两个共享 mockSPCX 的独立市场，分别核对费率、权重、Token、Pool ID、用途和负债。
-- 创建与第三方首买、多用户交易/转账、13 个实际 Holder 的三个精确整数分红窗口。
-- 四类官方 PositionManager LP、历史费用隔离、活跃份额、NFT 转移与终态退出。
-- 固定 Creator 双资产发行仓位收益、固定 Dev 及第三方触发领取；其他预算不受结算影响。
-- 两类全局收款地址独立换址、零地址及未授权/旧地址拒绝，新地址接管修改权。
-- 两个市场在换址前都已累积非零交易费，换址不改变账本；换址后两个市场继续产生新收入，历史及未来费用均由同一新地址领取，旧地址及 Keeper 不收款。
-- 三次成功回购、同收入快照继续回购的预期失败、新真实收入后恢复。
-- 逐笔费用的独立累计参考模型、Core 资产背书、Executor 零留存、供应销毁及失败原子性。
+`make fork-test` 退出码 0，原始上游块为 `136890084`，chain ID 97。证据：[evidence.json](../../deployments/fork-test/20261015T065900Z-48827/evidence.json)，对应[完整 V4 manifest](../../deployments/fork-test/20261015T065900Z-48827/uniswap-v4.json)。`result.status=passed`，386 项检查全部通过，19 项预期失败均按指定错误通过。
 
-## 本轮结果与证据
+同日复查在加入安全错误摘要、移除 `jq` 依赖后，以区块 `136891991` 重新完成整套部署和生命周期；386 项检查全部通过，188 笔生命周期交易、19 项预期回滚均符合预期。复查证据：[evidence.json](../../deployments/fork-test/20261015T071318Z-66197/evidence.json)。错误摘要另有本地伪 RPC 回归，验证广播错误中的已签名原始交易、私钥及 RPC URL 不进入证据或日志。
 
-本轮 `make t02-fork` 退出码为 0，`evidence.result.status` 为 `passed`，336 项检查全部 `passed=true`；15 条 `evidence.failures` 是预期回滚记录，均按指定错误通过，未预期失败为零。完整证据：[evidence.json](../../deployments/t02-sepolia-fork/20261008T115029Z-46475/evidence.json)。
-
-| 项目 | 本轮结果 |
+| 项目 | 实际结果 |
 | --- | ---: |
-| 本地角色 | 25 |
-| 市场 | 2 |
-| 部署交易 | 19 |
-| 生命周期交易 | 186 |
-| 指定错误的预期失败 | 15 |
-| 精确数值/不变量检查 | 336 |
-| 未预期失败 | 0 |
-| Holder 窗口 / 每窗口实际 Holder | 3 / 13 |
+| V4 本地真实部署 | 5 |
+| COOK / 库 / 测试资产部署交易 | 19 |
+| 生命周期交易 | 188 |
+| 场景步骤 | 17 |
+| 角色 / 市场 | 25 / 2 |
+| Holder 窗口 / 实际 Holder | 3 / 13 |
 | 外部 LP / 成功回购 | 4 / 3 |
 
-每笔交易保留脱敏 calldata、value、nonce、receipt、gas、事件及实际状态。证据证明两个角色独立换址、新地址有继续改址权、旧地址失权；两类历史和新增收入分别归新地址，双市场交易费使用同一新收款人。
+本次使用上游真实状态建立 fork，并在本地新部署 V4；不是读取某个已有 PoolManager 后跳过外围部署。100 BNB 由本地 Anvil 注资，所有部署与生命周期交易仅发往 localhost；没有更新公网 V4 部署记录。
 
-Holder 使用 `1e36` 索引及个人余数精确计算；普通交易按整数权重累计分账，LP 按实际成交段分配；Creator 的发行仓位收入独立入账。回购通过 preview、事件、预算、负债与 totalSupply 交叉核对，不用宽松百分比代替真实数值。
+## 功能验收
 
-T02 只覆盖 mockSPCX 与 Sepolia 官方 V4 的本地副本。真实 Stove、BSC 最终兼容性、正式费用/钱包、T05、安全审计与发布包仍为后续门禁。
+- 5 个 V4 组件均以官方源码真实部署；manifest、receipt、runtime 与构造绑定一致。
+- 25 个初始零状态角色、两个共享 mockSPCX 的独立市场；创建与首买分离。
+- 多人买入、卖出和转账；13 个实际 Holder 的三个窗口逐人/合计整数分红。
+- 四类 PositionManager LP：全区间不同份额、活跃窄区间、非活跃区间；历史费用隔离、比例与绝对收益、NFT 转移和全部退出。
+- Creator 的发行仓位双资产收益与固定 Dev 收益独立领取；跨市场账本隔离。
+- 发行费和交易费收款人独立换址；未授权、跨角色、旧角色和零地址拒绝；新地址取得历史未领及未来收入。
+- 多轮回购预演/实执、销毁量、预算、负债、最大支出门槛、收入 checkpoint 与真实收入刷新后的代际重置。
+- 共享股币背书少 1 raw 时，Market B Holder 与 Market A Dev/平台/Creator 领取返回 `InsufficientAssetBacking`；mock 资产经本地交易恢复背书后，原流程继续。
+- 终态 Core 余额等于负债、Executor 零留存、外部 LP 清空、成功回购累计销毁量等于总供应下降量。
+
+## 证据边界
+
+所有交易只发生在 localhost。启动时 `anvil_setBalance` 提供 100 BNB 本地测试资金，不能视为部署者的公网余额。亏空测试的 `burnForTest` / `mint` 只属于 mock 资产，不赋予生产 COOK 额外权限。`staticCall` 预期失败证明错误路径可达，失败原子性仍结合 EVM 回归验证。
+
+本轮证据不代替公网部署确认、真实 Stove 资产回归、BSC 主网最终兼容性、正式费用/钱包配置、T05、安全审计和发布门禁。

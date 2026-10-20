@@ -1,5 +1,5 @@
 {
-  "network": "sepolia",
+  "network": "chapel",
   "factory": "0x0000000000000000000000000000000000000003",
   "core": "0x0000000000000000000000000000000000000004",
   "assetRegistry": "0x0000000000000000000000000000000000000007",
@@ -7,5 +7,8 @@
   "factoryStartBlock": 1,
   "coreStartBlock": 1,
   "registryStartBlock": 1,
-  "poolManagerStartBlock": 1
+  "poolManagerStartBlock": 1,
+  "stoveGateway": "0x0000000000000000000000000000000000000010",
+  "stoveGatewayStartBlock": 1,
+  "chainId": 97
 }

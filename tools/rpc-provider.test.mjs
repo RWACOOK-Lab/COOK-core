@@ -23,7 +23,7 @@ test("RPC network detection honors the environment proxy and NO_PROXY", { timeou
         let body = "";
         for await (const chunk of request) body += chunk;
         const payload = JSON.parse(body);
-        const answer = (item) => ({ jsonrpc: "2.0", id: item.id, result: "0xaa36a7" });
+        const answer = (item) => ({ jsonrpc: "2.0", id: item.id, result: "0x61" });
         response.setHeader("Content-Type", "application/json");
         response.end(JSON.stringify(Array.isArray(payload) ? payload.map(answer) : answer(payload)));
     });
@@ -57,7 +57,7 @@ test("RPC network detection honors the environment proxy and NO_PROXY", { timeou
         // The actual RPC response must be used, even if configuration expects another chain.
         const provider = createRpcProvider({ rpcUrl, rpcUrlEnv: "TEST_RPC_URL", rpcTimeoutMs: 500, chainId: 1n });
         try {
-            assert.equal((await provider.getNetwork()).chainId, 11_155_111n);
+            assert.equal((await provider.getNetwork()).chainId, 97n);
         } finally {
             await provider.destroy();
         }

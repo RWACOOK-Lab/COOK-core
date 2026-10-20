@@ -1,8 +1,13 @@
-.PHONY: toolchain deps verify-deps fmt lint build abi abi-check test deploy-test deploy-core deploy-core-fork-test stove-assets anvil-smoke t02-fork d08-fork ci
+.PHONY: toolchain deps verify-deps fmt lint build abi abi-check test official-fork-test official-fork-test-archive deploy-test deploy-core deploy-uni stove-assets stove-assets-unregister anvil-smoke fork-test stove-fork-test stove-fork-test-all ci
 
 NPM_CACHE ?= /tmp/cook-core-npm-cache
 DEPLOY_CONFIG ?= deploy/config.yaml
+UNI_DEPLOY_CONFIG ?= deploy/uniswap-v4.yaml
 STOVE_ASSETS_CONFIG ?= deploy/stove-assets.json
+STOVE_ASSETS_UNREGISTER_CONFIG ?= deploy/stove-assets-unregister.json
+STOVE_FORK_CONFIG ?= deploy/stove-fork.yaml
+STOVE_FIXTURE ?=
+STOVE_TICKER ?=
 
 toolchain:
 	./tools/check-toolchain.sh
@@ -34,9 +39,15 @@ abi-check:
 	bash ./tools/check-abis.sh
 
 test:
-	forge test -vv
+	forge test --no-match-path 'test/fork/*' -vv
 	python3 -m unittest discover -s test -p '*_test.py'
 	npm run test:deploy
+
+official-fork-test:
+	forge test --match-path test/fork/OfficialDeploymentFork.t.sol --match-test test_bscLatestDeployment -vv
+
+official-fork-test-archive:
+	forge test --match-path test/fork/OfficialDeploymentFork.t.sol --match-test test_bscFixedDeployment -vv
 
 deploy-test:
 	npm run test:deploy
@@ -44,19 +55,25 @@ deploy-test:
 deploy-core:
 	@set -a; . ./.env; set +a; node script/deploy-core.mjs --config "$(DEPLOY_CONFIG)"
 
-deploy-core-fork-test:
-	./script/run-deploy-core-sepolia-fork.sh
+deploy-uni:
+	@set -a; . ./.env; set +a; node script/deploy-uni.mjs --config "$(UNI_DEPLOY_CONFIG)"
 
 stove-assets:
 	@set -a; . ./.env; set +a; node script/register-stove-assets.mjs --config "$(STOVE_ASSETS_CONFIG)"
 
+stove-assets-unregister:
+	@set -a; . ./.env; set +a; node script/unregister-stove-assets.mjs --config "$(STOVE_ASSETS_UNREGISTER_CONFIG)"
+
 anvil-smoke:
 	./tools/anvil-smoke.sh
 
-t02-fork:
-	./script/run-t02-sepolia-fork.sh
+fork-test:
+	T02_DEPLOY_CONFIG="$(DEPLOY_CONFIG)" ./script/run-fork-test.sh
 
-d08-fork:
-	./script/run-d08-sepolia-fork.sh
+stove-fork-test:
+	@set -a; . ./.env; set +a; node script/stove-fork-lifecycle.mjs --config "$(STOVE_FORK_CONFIG)" $(if $(STOVE_FIXTURE),--fixture "$(STOVE_FIXTURE)") $(if $(STOVE_TICKER),--ticker "$(STOVE_TICKER)")
+
+stove-fork-test-all:
+	@set -a; . ./.env; set +a; node script/stove-fork-lifecycle.mjs --config "$(STOVE_FORK_CONFIG)" --all $(if $(STOVE_FIXTURE),--fixture "$(STOVE_FIXTURE)") $(if $(STOVE_TICKER),--ticker "$(STOVE_TICKER)")
 
 ci: toolchain deps fmt lint build abi-check test anvil-smoke

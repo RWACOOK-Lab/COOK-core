@@ -1,5 +1,6 @@
 # P0 第一轮实验与验收记录
 
+> 本页保留当时的历史审计/实现结果；旧测试网络入口与地址已撤下。当前 BSC Testnet 全流程以 `make fork-test` 和[本轮验收](../validation/t02-test-asset-lifecycle.md)为准。
 日期：2026-09-16。范围：D02、E01 关闭证据，以及 V01–V05、D03–D07、T01 的第一轮可复现实验。`src/experiments` 和 `P0CompositeHook` 均为实验资产，不进入生产部署清单。
 
 ## 1. 固定环境与复现
@@ -8,7 +9,7 @@
 - Solidity：`0.8.26`；Cancun；via IR；optimizer `44,444,444`；不写入 bytecode hash。
 - V4 Core：`v4.0.0` / `e50237c43811bd9b526eff40f26772152a42daba`。
 - V4 Periphery 链上匹配源码：`26dd1463283d171774d7dabb0de00c682333728d`。它与 Core 实验编译图分开固定，避免混用旧 gitlink。
-- 固定 fork：Sepolia `11711072`、BSC `122065116`；完整地址、runtime hash、getter 绑定、许可证和字节码复现见 [D02 核验](../references/d02-foundation-verification.md)。
+- 固定 fork：旧测试网络 `11711072`、BSC `122065116`；完整地址、runtime hash、getter 绑定、许可证和字节码复现见 [D02 核验](../references/d02-foundation-verification.md)。
 
 复现命令：
 
@@ -22,8 +23,7 @@ forge build --sizes
 固定 fork 检查需要能读取相应历史状态的 archive RPC：
 
 ```bash
-SEPOLIA_RPC_URL=... forge test --match-test test_sepoliaFixedDeployment -vv
-BSC_RPC_URL=... forge test --match-test test_bscFixedDeployment -vv
+BSC_ARCHIVE_RPC_URL=... make official-fork-test-archive
 ```
 
 当前默认测试结果：17 个 Solidity suite，80 passed、0 failed、2 个因未配置 archive RPC 而明确 skipped；独立 Python 模型 12 passed。Anvil chain ID 31337 上广播 6/8/18 位 mockSPCX、测试登记替身及登记交易。免费公共 RPC 能读取部分历史代码，但不能稳定提供 Foundry fork 所需的历史账户证明，因此不作为 CI 可用性假设。
@@ -36,10 +36,10 @@ BSC_RPC_URL=... forge test --match-test test_bscFixedDeployment -vv
 | 本地自动门禁 | `make ci` | 固定 Foundry v1.8.3，执行依赖核对、格式、构建、测试和 Anvil smoke；按项目要求不维护 GitHub Actions workflow |
 | mockSPCX 与来源替身 | `src/mocks/MockSPCX.sol`、`MockAssetRegistry.sol` | 主精度 18，变体精度 6；部署脚本可复制实例 |
 | 最小 V4 结算 | `test/integration/V4Settlement.t.sol` | 真实本地 PoolManager 初始化、加仓、双向 swap、价格限制部分成交通过 |
-| Sepolia/BSC 配置门禁 | `src/config/NetworkConfig.sol`、`OfficialDeploymentFork.t.sol`及现行部署脚本预检 | 未知 chain ID、空代码、hash/绑定不符均失败；固定地址按链隔离 |
+| 旧测试网络/BSC 配置门禁 | `src/config/NetworkConfig.sol`、`OfficialDeploymentFork.t.sol`及现行部署脚本预检 | 未知 chain ID、空代码、hash/绑定不符均失败；固定地址按链隔离 |
 | Anvil | `tools/anvil-smoke.sh` | Cancun Anvil 启动、chain ID 校验、mock 广播通过 |
 
-结论：E01 的本地与配置范围通过；没有向公共测试网广播。公共 Sepolia 全周期广播属于后续 T02。
+结论：E01 的本地与配置范围通过；没有向公共测试网广播。公共 旧测试网络 全周期广播属于后续 T02。
 
 ## 3. V01 部分成交与实收费
 

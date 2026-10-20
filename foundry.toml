@@ -30,8 +30,8 @@ depth = 128
 fail_on_revert = false
 
 [rpc_endpoints]
-sepolia = "${SEPOLIA_RPC_URL}"
 bsc = "${BSC_RPC_URL}"
+bsc_testnet = "${BSC_TESTNET_RPC_URL}"
 
 [fmt]
 line_length = 100

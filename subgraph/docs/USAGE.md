@@ -2,11 +2,14 @@
 
 ## 1. 生成 manifest
 
+当前 97 网络直接运行 `npm run prepare:manifest`，默认从 `../deployments/core/deployment.json` 导入已验证的 Gateway。部署其他报告时显式传 `--deployment` / `--network`；以下 JSON 是使用 `--config` 手工指定时的格式，不会被默认命令自动读取。
+
 每个部署配置需要以下字段：
 
 ```json
 {
-  "network": "bsc",
+  "network": "chapel",
+  "chainId": 97,
   "factory": "0x...",
   "core": "0x...",
   "assetRegistry": "0x...",
@@ -20,9 +23,13 @@
 
 各数据源应使用自己的部署区块。`poolManagerStartBlock` 使用 Factory 部署区块即可，因为此前不可能存在 COOK 市场；不要使用共享 PoolManager 自身的早期部署区块，否则会扫描大量无关 V4 事件。四个起始区块均须明确提供。
 
+可选 Stove Gateway 在上述 JSON 中同时增加 `stoveGateway`（地址）与 `stoveGatewayStartBlock`（Gateway 自己的部署区块）。两个字段一起省略时不添加数据源，保持现有 Core 配置兼容；不能只提供其中一个。使用部署报告时，脚本自动读取可选的 `contracts.stoveGateway.address/deployedAtBlock`，且要求 `router`、`owner`、`initialAssetToken` 都是有效非零地址，`initialAssetSupported` 是布尔值，`verification.stoveGatewayBindingsMatched: true`。管理员可以合法移除初始资产，因此 `initialAssetSupported: false` 也可导入。旧的单资产或固定双资产 Gateway 报告会被拒绝。手工配置的 Gateway 也必须是发出 `AssetSupportUpdated` 的白名单版本。起始区块须覆盖构造函数的 `OwnershipTransferred` 与初始 `AssetSupportUpdated`，以初始化 owner 和白名单。
+
+配置第二个结算资产时，部署器先以部署者作为 `constructorOwner`，再放行 `additionalAssetToken` 并转给配置的最终 owner。Subgraph 从 Gateway 构造区块逐事件恢复这个过程，不应把起始区块改成最后一次管理交易的区块。当前 `make fork-test` 只用 USDT 买入 2 股 TSLAs；USDC 虽已放行，其成交计数和成交量仍为零，白名单状态不代表 Stove 测试网支持其报价。
+
 ```bash
 npm run check
-npm run prepare:manifest -- --config config/bsc.json
+npm run prepare:manifest -- --config config/bsc-testnet.json
 npm run codegen
 npm run build
 ```
@@ -32,13 +39,14 @@ npm run build
 ```bash
 npm run prepare:manifest -- \
   --deployment ../deployments/core/deployment.json \
-  --network bsc
+  --network chapel
 npm run codegen
 npm run build
 ```
 
-`--deployment` 仅支持已明确绑定 chain ID 的 `bsc` / `sepolia`，未知网络会被拒绝。
-`--config` 的网络从 JSON 读取，不能同时传 `--network`。四个选项均支持 `--option=value`；
+[The Graph 官方网络表](https://github.com/graphprotocol/networks-registry/blob/main/docs/networks-table.md)与 [Goldsky Subgraphs 配置](https://docs.goldsky.com/chains/bsc#subgraphs)一致：`bsc` 对应 chain ID 56，`chapel` 对应 chain ID 97。`--deployment` 仅支持这两者并校验链；旧输入 `bsc-testnet` 作为 `chapel` 的别名接受，该别名在输出中统一为 `chapel`，其他网络会被拒绝。配置文件名 `bsc-testnet.json` 无需更改。
+`--config` 的网络从 JSON 读取，不能同时传 `--network`。手工 JSON 中的旧别名同样归一化；其他自定义网络名保持原样。配置提供 `chainId` 时，已知网络必须匹配，`bsc` / 97 和 `chapel` / 56 均会被拒绝。
+四个选项均支持 `--option=value`；
 未知选项、缺少选项值和空输出路径会在读取配置或写文件前失败，避免误用测试配置覆盖正式 manifest。
 自定义 `--output` 只允许根目录下的文件名或同目录绝对路径；嵌套和外部目录会在写入前拒绝。
 manifest 的 `file` 引用相对其所在目录解析，因此应与 schema、ABI 和 mapping 保持共同根目录。
@@ -47,7 +55,7 @@ manifest 的 `file` 引用相对其所在目录解析，因此应与 schema、AB
 
 ## 2. 部署
 
-在 Subgraph Studio 创建项目后：
+先确认索引服务支持 BSC Testnet（chain ID 97）；自建 graph-node 须显式配置 `chapel` RPC，与 manifest 网络名一致。模板中的占位地址必须替换为公网部署清单，不能使用本地 fork 地址。支持该网络的托管服务可按其项目流程发布，例如：
 
 ```bash
 npx graph auth <DEPLOY_KEY>
@@ -273,6 +281,82 @@ query RegistryHistory($asset: Bytes!) {
   }
 }
 ```
+
+### Stove 买卖历史与 Gateway 状态
+
+```graphql
+query StoveTrades($account: Bytes!, $gateway: Bytes!) {
+  stoveGateway(id: $gateway) {
+    router
+    owner
+    paused
+    tradeCount
+    buyCount
+    sellCount
+    assets {
+      assetToken
+      supported
+      tradeCount
+      buyCount
+      sellCount
+      cumulativeAssetVolume
+    }
+    supportedAssets: assets(where: { supported: true }) {
+      assetToken
+    }
+    assetSupportChanges(orderBy: blockNumber, orderDirection: desc) {
+      assetToken
+      supported
+      transactionHash
+      logIndex
+      blockNumber
+      timestamp
+    }
+  }
+  stoveTrades(
+    first: 100
+    orderBy: timestamp
+    orderDirection: desc
+    where: { caller: $account, gateway: $gateway }
+  ) {
+    quoteId
+    assetToken
+    stockToken
+    isBuy
+    inputToken
+    outputToken
+    amountInSpent
+    amountOutReceived
+    amountRefunded
+    feeAmount
+    feeToken
+    transactionHash
+    logIndex
+    blockNumber
+    timestamp
+  }
+}
+```
+
+`StoveTrade` 使用实际结算额，独立于 COOK `Swap` 与 K 线。`assets` 包含已移除资产的历史统计，`supportedAssets` 只返回当前白名单；移除后买卖均禁止，但历史不删除。`StoveGatewayAsset.cumulativeAssetVolume` 只表示一个 Gateway 的某一种结算资产 raw volume，不同资产之间不能直接相加。`stoveTrades` 可在 `where` 中加 `assetToken` 过滤；结算资产及 stock token 的精度、名称与 symbol 需从对应 ERC-20 查询。Subgraph 不提供可执行 Stove 报价或签名；报价仍由 Stove 服务提供，发交易前应实时核对 chain ID、有效期、Gateway 暂停状态、`isSupportedAsset(asset)`、余额和 allowance。白名单启用不代表 Stove 在该链一定支持该资产结算。
+
+`feeAmount/feeToken` 来自同交易 receipt 中唯一匹配的 Router 成交日志；`null` 表示缺少可核验费用证据，不能转换为零。Gateway handler 的 `receipt: true` 由 graph-node 取得回执，不依赖后端存过报价，也兼容智能钱包 multicall。
+
+完整历史回放使用固定区块快照与 ID keyset 分页，不能重复抓取按 timestamp 排序的前 100 条。首轮读取 `_meta` 固定 `deployment` 与 block hash，后续每页传入同一个 `Block_height`（例如 `{ "hash": "0x..." }），`cursor` 初始 `"0x"`，之后为上一页最后一条 `id`；空页结束。
+
+```graphql
+query StoveTradePage($gateway: Bytes!, $cursor: Bytes!, $snapshot: Block_height!) {
+  _meta(block: $snapshot) { deployment block { number hash } }
+  stoveTrades(first: 500, orderBy: id, orderDirection: asc, block: $snapshot,
+    where: { gateway: $gateway, id_gt: $cursor }) {
+    id quoteId caller stockToken isBuy assetToken
+    amountInSpent amountOutReceived amountRefunded feeAmount feeToken
+    transactionHash logIndex blockNumber timestamp
+  }
+}
+```
+
+每页都校验 deployment 与快照 hash；provider 无法提供该快照时重新选择快照或换可用节点，不能跨部署拼接分页。ID 包含 transaction hash 与 log index，因此同一区块、同一 timestamp 或同交易多笔成交不会丢失。`prune: auto` 清理旧版可变状态，不会把当前保存的不可变成交实体只保留为最近一页。
 
 ## 4. 前端与后端职责
 

@@ -1,6 +1,6 @@
 # COOK 做市商协议与经济机制手册
 
-日期：2026-10-08；按当前 D08 收益机制和独立手续费收款逻辑整理。合约尚未正式上线，本文不提供公共网络 COOK 地址或当前链上收益证明。
+日期：2026-10-14；按当前 D08 收益机制、独立手续费收款及回购收入门槛修订整理。合约尚未正式上线，本文不提供公共网络 COOK 地址或当前链上收益证明。
 
 > 本文用于解释 COOK 市场的定价、库存、费用、LP 收益、回购与执行边界，不构成收益承诺、价格保证或审计结论。
 
@@ -11,7 +11,7 @@ COOK V1 是运行在官方 Uniswap V4 `PoolManager` 上的股币报价 MEME 市�
 1. canonical 池的 V4 原生 LP fee 固定为 `0`；
 2. 用户买卖另收 1%、2% 或 3% 的 COOK 股币侧费用；
 3. 其中 30% 在每笔成交时按实际经过的价格段和活跃流动性，通过 V4 `donate / feeGrowth` 归属 LP；
-4. 所有 COOK 用户交易必须走 `CookCore.exactInput`，外部套利者没有绕过 COOK 费的直接池交易路径；
+4. 标准池用户交易必须走 `CookCore.exactInput`，外部套利者不能在该池绕过 COOK 费；另建外部池不继承 COOK 费用和玩法；
 5. 锁定发行仓位会长期与外部 LP 共同承担库存和价格变化，并分享 LP 奖励；其双资产费用收益归固定 Creator，本金仍永久锁定；
 6. 回购是受 TWAP、单次冲击、冷却和收入代际约束的公开触发买单，不是定时、定额或无条件托底。
 
@@ -478,7 +478,7 @@ $$
 
 外部 LP 使用官方 PositionManager NFT。资金授权为 ERC20 → Permit2 → PositionManager；仓位管理必须持有 NFT 或获得 owner/operator 授权。NFT 转让后，尚未领取的仓位费用权益也随 NFT 转移。
 
-新仓位只能参与入场后实际发生的成交，不能追溯以前的 fee growth。领取使用 `modifyLiquidities` 的 `DECREASE_LIQUIDITY(liquidity=0)` 加资金结算动作；外部 LP 不调用 Core 领取自己的 LP 收益。指定领取地址及参数化例子见 [TO-MM 接入资料](../TO-MM/README.md#8-mm-的-lp-操作与收益)。
+新仓位只能参与入场后实际发生的成交，不能追溯以前的 fee growth。领取使用 `modifyLiquidities` 的 `DECREASE_LIQUIDITY(liquidity=0)` 加资金结算动作；外部 LP 不调用 Core 领取自己的 LP 收益。仓位领取、NFT 转移及退出的完整演练见 [Fork 多 LP 验证](validation/fork-test-guide.md#8-多-lp-验证)。
 
 ### 6.4 发行仓位与外部 LP 的分配
 
@@ -615,11 +615,13 @@ $$
 I=C_{\mathrm{trade}}.
 $$
 
-同一收入快照最多连续成功回购两次。两次后，如上一笔实际支出为 <var>q</var><sub>last</sub>，下一代开始前必须满足：
+每代最多成功回购两次。如本代最大实际支出为 <var>q</var><sub>generation,max</sub>，第三次成功前必须满足：
 
 $$
-I_{\mathrm{now}}-I_{\mathrm{checkpoint}}\ge q_{\mathrm{last}}.
+I_{\mathrm{now}}-I_{\mathrm{checkpoint}}\ge q_{\mathrm{generation,max}}.
 $$
+
+每次成功都更新收入 checkpoint。第二次成功将计数增至 2，门槛保留本代两次支出的最大值；已有两次后，真实新增交易费达到原门槛时，下一次成功开启新代际，计数为 1、门槛从当次实际支出重新建立。Creator 发行收益不参与刷新，小额成功不降低本代门槛。
 
 该规则限制同一旧预算被跨多个 TWAP 窗口反复利用。做市模型不应使用“每五分钟自动花掉剩余预算 10%”的假设。实际回购取决于：有效历史、冷却、价格空间、可成交 MEME、预算 raw-unit 下限及收入刷新。
 

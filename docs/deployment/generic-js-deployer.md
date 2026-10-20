@@ -8,7 +8,7 @@ Node 部署脚本要求 Node.js `20.18.1` 或更高版本。
 
 ## 1. 部署范围
 
-核心部署器只部署：
+核心部署器默认部署：
 
 - `CookAssetRegistry`（部署者自动成为初始 admin）；
 - CookCore 必需的链接库；
@@ -16,6 +16,11 @@ Node 部署脚本要求 Node.js `20.18.1` 或更高版本。
 - `CookSwapExecutor`；
 - `CookCore`；
 - `CookFactory`。
+
+可选的 `stoveGateway.enabled: true` 会在上述流程结束后部署 `CookStoveGateway`。
+Gateway 与 Core/Factory/Registry 没有业务关联，只共用部署入口；关闭或省略配置时保持原有行为。
+它使用固定 Stove Router，构造时放行该链默认结算资产；可选配置 `additionalAssetToken`，部署后再放行第二币，最后将 owner 交给配置地址。之后由 owner 维护资产白名单。
+它不自动注册股票，不绑定到 Cook 合约；白名单也不改变 Stove 每条链的结算限制。
 
 它不部署 mockSPCX、Mock Registry 或其他测试资产。生产 `CookAssetRegistry` 是核心部署的一部分，
 地址无需预先填写，部署完成后会写入最终报告并绑定到 `CookFactory`。
@@ -38,6 +43,12 @@ Node 部署脚本要求 Node.js `20.18.1` 或更高版本。
 | `initialization.issuanceFeeRecipient` | Factory 初始发行费收款地址，非零 |
 | `initialization.tradeFeeRecipient` | Factory 初始平台交易费收款地址，非零；允许与发行费地址相同 |
 | `initialization.nativeIssuanceFee` | 以原生币单位表示的字符串，如 `"0.01"`；脚本精确换算为 wei |
+| `stoveGateway.enabled` | 可选布尔值；当前仓库 BSC Testnet 配置已开启，会在同次流程末尾部署独立 Gateway；省略或设为 `false` 时只部署 Core |
+| `stoveGateway.router` | 开启时必填，固定 Stove Router，须为非零且有代码的地址 |
+| `stoveGateway.initialAssetToken` | 开启时必填，该链 Stove 默认结算资产；须为非零且有代码的地址，不能等于 Router，构造时只放行这一币 |
+| `stoveGateway.additionalAssetToken` | 可选第二个结算币；省略或 `null` 时不添加。非零、有代码，不能等于 Router 或初始币；当前测试网填 USDC |
+| `stoveGateway.owner` | 开启时必填，非零最终管理员，可与部署者不同。配置第二币时先由部署者完成初始化，再转交 owner |
+| `stoveGateway.releaseGate` | chain ID 56 必填的七项真实协议验收及 `evidencePath`；路径相对当前 YAML，见 [生产验收](stove-verification.md) |
 
 要部署其他 EVM 链，修改或复制整份 YAML。目标链必须支持 COOK/V4 需要的 EVM 特性，且所有
 V4 地址与 runtime hash 必须经过独立核验。
@@ -47,12 +58,12 @@ V4 地址与 runtime hash 必须经过独立核验。
 YAML 只保存环境变量名，不保存 RPC URL 或私钥。示例：
 
 ```dotenv
-SEPOLIA_RPC_URL=https://...
+BSC_TESTNET_RPC_URL=https://...
 BSC_RPC_URL=https://...
 COOK_DEPLOYER_PRIVATE_KEY=0x...
 ```
 
-T02 fork 另使用 `SEPOLIA_DEPLOYER_PRIVATE_KEY`，不与核心部署私钥混用。
+`make fork-test` 复用 `COOK_DEPLOYER_PRIVATE_KEY`，仅向 localhost 签名；运行器只在本地为部署者提供测试 BNB。
 
 部署与资产登记的 Node 脚本支持 `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY`，也支持小写名称；
 同时配置时小写优先。本地代理示例（端口替换成代理软件实际端口）：
@@ -93,7 +104,12 @@ make deploy-core DEPLOY_CONFIG=deploy/another-config.yaml
 5. 挖掘 salt，使 SequenceDeployer 的第二个 CREATE 子地址具有 Hook 权限 `0x2fcc`；
 6. 按 Executor → Core → Factory 部署；
 7. 核对所有 immutable 绑定、Registry、发行费以及 Factory 的两个当前收款地址；Core 构造不再接收收款地址；
-8. 每笔确认后原子写入可恢复 checkpoint。
+8. 如启用 Gateway，核对 Router/资产代码、生产证据和预计部署地址/nonce，独立部署并校验绑定及初始权限；
+9. 每笔确认后原子写入可恢复 checkpoint；Gateway 广播前先保存交易身份，避免响应丢失后重复部署。
+
+这些部署分多笔交易执行。Gateway 失败不会回滚已确认的 Core 部署；修复配置/证据后复用 checkpoint 继续。
+Gateway 交易 pending 或 RPC 超时时，先查询 checkpoint 中的交易哈希；重跑只等待原交易，不重复广播。
+若进程在保存身份后、节点接收前中断，或节点明确拒绝广播，需人工核对原哈希与账户 nonce 后恢复；重跑不会自动创建另一笔 Gateway 交易。
 
 checkpoint 位于：
 
@@ -101,7 +117,13 @@ checkpoint 位于：
 <output-directory>/.checkpoints/<output-filename>.json
 ```
 
-checkpoint 使用当前 schema 3，旧 checkpoint 和报告不能用于恢复新版。配置指纹、init code、确定性地址或链上 runtime 不匹配时，恢复会拒绝继续。
+checkpoint 使用当前 schema 3，更早 schema 的 checkpoint 和报告不能用于恢复新版。配置指纹、init code、确定性地址或链上 runtime 不匹配时，恢复会拒绝继续。
+
+已完成且配置完全匹配的 schema 3 Core checkpoint 可以追加 Gateway，原 Core 地址保持不变。
+一旦 checkpoint 包含 Gateway，不能通过更改其 Router、初始资产、第二资产或最终 owner 来覆盖部署；需要新部署时使用新输出路径。
+未发布的旧 `assetToken` / `assetTokens` 配置字段不再接受，统一使用 `initialAssetToken`，不提供旧 ABI 兼容分支。
+有第二币时，实际构造 owner 暂为部署者；脚本在 `setAssetSupported(additionalAssetToken, true)` 确认后，才将 ownership 转交配置 owner。每个管理步骤先保存交易身份再广播，可从中断恢复；全部完成后 Gateway 才标记 confirmed。没有第二币时保持原构造 owner 流程。生产验收材料不属于部署身份，可补充后继续。已确认的 Gateway 允许合法转移 owner、暂停或变更白名单；
+重跑读取当前状态，不恢复或覆盖白名单；即使初始资产已被移除，也不重新部署。
 
 ## 6. 最终报告
 
@@ -118,27 +140,43 @@ checkpoint 使用当前 schema 3，旧 checkpoint 和报告不能用于恢复新
 - AssetRegistry（含当前 admin）、Executor、Core、Factory 的地址和部署区块；
 - chain ID、PoolManager runtime、Registry admin、immutable 和 Hook 权限验证结果。
 
+启用 Gateway 时，报告仍为 schema 3，额外包含 `contracts.stoveGateway`（地址、部署区块、Router、
+初始资产 `initialAssetToken`、其当前支持状态 `initialAssetSupported`、实际构造 owner `constructorOwner`、可选第二资产 `additionalAssetToken` / 当前支持状态 `additionalAssetSupported`、当前 owner 和 paused）、
+`configuration.stoveGateway` 及 `verification.stoveGatewayBindingsMatched`。报告不枚举当前全部白名单；
+上述两个配置资产地址保持部署配置值，当前支持状态在重跑时读取；完整当前资产列表通过 `AssetSupportUpdated` 历史或独立 subgraph 查询。
+未启用时不输出这些可选字段。绑定验证仅证明配置与链上值一致，不能代替真实 Stove 申赎和准入验收。
+
 `assetRegistryAdminVerified` 表示当前管理员已验证：首次或未完成部署要求 admin 为部署者，完整部署恢复允许合法转让后的非零 admin。报告 `deployer` 和两个初始收款人保持初始化值，`contracts.assetRegistry.admin` 和 `currentFeeRecipients` 保存当前值。
 
-## 7. Sepolia Fork 测试
+## 7. 完整 Fork 演练
 
 ```bash
-make deploy-core-fork-test
+make fork-test
 ```
 
-测试器会：
+运行器读取 `DEPLOY_CONFIG`（默认 `deploy/config.yaml`），从 BSC Testnet（chain ID 97）的最新块建立 localhost Anvil fork，校验并复用既有 V4 清单，不重新部署 V4。随后使用同一生产部署器部署真实 `CookAssetRegistry`、链接库、Executor/Core/Factory 和启用的 Gateway，保留配置中的发行费、收款地址及合约绑定；不部署 mockSPCX 或 Mock Registry。
 
-1. 从启动时最新 Sepolia 区块创建 localhost Anvil fork；
-2. 生成临时 YAML，调用同一 `deploy-core.mjs`；
-3. 确认生产 `CookAssetRegistry` 随核心系统部署，初始 admin 是部署者；
-4. 验证批量注册/移除及重复跳过逻辑；
-5. 确认核心部署器没有部署任何 mockSPCX；
-6. 确认所有核心地址存在 runtime code，且 schema 3 最终报告没有交易记录；
-7. 通过本地可控角色实际分别换址，验证旧地址失权与新地址接管；
-8. 实际转让 Registry admin，再次调用部署器，确认系统地址、部署区块、初始化配置和交易数保持不变，当前角色更新且恢复不广播新交易。相同地址、零地址、金额越界和旧 schema 的边界由 `make deploy-test` 及合约回归覆盖。
+完整入口需要配置指定的部署私钥、`STOVE_TOKENS_API_URL`、`STOVE_API_KEY`、`STOVE_API_SECRET`，以及能持续读取固定源块状态的 RPC。上游优先使用 `forkTest.rpcUrlEnv` 指定的变量，其次为非空 `BSC_TESTNET_FORK_RPC_URL`，最后使用生产 `rpcUrlEnv`。Anvil 仅注入本地 BNB；默认用部署钱包在源块已有的 USDT 买入 2 股 TSLAs，累计上限 3 股，不请求 USDC 报价，也不自动发放 USDT。Gateway 的可选 USDC 白名单仍保留，但不代表 Stove 测试网支持 USDC 成交。
+
+完成资产登记并通过 Gateway 取得真实股票后，执行双市场、买卖、Holder、LP、Creator/Dev/平台、收款换址和回购，使用独立整数模型验证。所有链上写交易只发送 localhost，不能作为公网部署确认，也不代替部署恢复及输入边界的专项回归。完整启动协议、证据与签名边界见 [fork-test 说明](../validation/fork-test-guide.md)。
+
+`make fork-test` 的 Stove 范围是买入用于 Cook 的股票；双向申赎、重放及移除结算资产后的拒绝仍由独立 Gateway 演练验证。Gateway 的本地合约测试在
+`test/gateway/`，可运行 `forge test --match-path 'test/gateway/*.t.sol'`。独立演练使用：
+
+```bash
+make stove-fork-test
+```
+
+该入口读取 `deploy/stove-fork.yaml` 和 `.env` 中的 `BSC_TESTNET_RPC_URL`，只在 BSC Testnet 的
+localhost fork 部署 Gateway，自动获取真实双向签名报价并验证申赎、退款、重放和失败回滚，不部署 Core。
+它不使用 `DEPLOY_CONFIG` 或生产部署私钥；可另选 `STOVE_FORK_CONFIG` 和 `STOVE_FIXTURE`。
+参数、报价鉴权和证据状态见 [Gateway fork 说明](../validation/stove-fork-test.md)；主网发布仍需下述门禁。
 
 ## 8. BSC 发布边界
 
 BSC 部署前仍必须完成 D01、D06、R01 和 R02。必须把 YAML 中两个初始收款地址和费用替换为正式值，
 重新核对 BSC V4 地址/runtime hash，并先在固定 BSC fork 上演练最终字节码。部署后按
 `deploy/ASSET_REGISTRY.md` 登记经过核验的 Stove 股票 Token。
+
+如果同时部署独立 Gateway，还必须完成 [Gateway 生产验收](stove-verification.md)。Cook Registry
+登记与 Gateway 的 Stove 主网准入是两项独立工作，任一项完成都不能替代另一项。

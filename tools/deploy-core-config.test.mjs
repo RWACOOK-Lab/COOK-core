@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MaxUint256, formatEther } from "ethers";
+import { MaxUint256, formatEther, getAddress } from "ethers";
 
 import {
     normalizeDeploymentConfig,
@@ -12,11 +12,11 @@ const TEST_KEY = `0x${"11".repeat(32)}`;
 test("normalizes the one-chain YAML without exposing RPC or deployer secrets", async () => {
     const { raw } = await readDeploymentConfig("deploy/config.yaml");
     const selected = normalizeDeploymentConfig(raw, {
-        SEPOLIA_RPC_URL: "https://rpc.invalid.example",
+        BSC_TESTNET_RPC_URL: "https://rpc.invalid.example",
         COOK_DEPLOYER_PRIVATE_KEY: TEST_KEY
     });
 
-    assert.equal(selected.publicConfig.chainId, 11_155_111);
+    assert.equal(selected.publicConfig.chainId, 97);
     assert.equal(raw.schemaVersion, 2);
     assert.equal(
         selected.deployConfig.issuanceFeeRecipient,
@@ -35,6 +35,16 @@ test("normalizes the one-chain YAML without exposing RPC or deployer secrets", a
     assert.equal(selected.deployConfig.deployTestAssets, false);
     assert.equal(selected.deployConfig.deployAssetRegistry, true);
     assert.equal(selected.deployConfig.assetRegistry, null);
+    assert.equal(selected.deployConfig.stoveGateway.enabled, true, "make deploy-core must include the Gateway by default");
+    assert.deepEqual(selected.publicConfig.stoveGateway, {
+        enabled: true,
+        router: selected.deployConfig.stoveGateway.router,
+        initialAssetToken: selected.deployConfig.stoveGateway.initialAssetToken,
+        ...(raw.stoveGateway.additionalAssetToken == null ? {} : {
+            additionalAssetToken: getAddress(raw.stoveGateway.additionalAssetToken)
+        }),
+        owner: selected.deployConfig.stoveGateway.owner
+    });
     assert.equal(selected.deployConfig.privateKey, TEST_KEY);
     assert.equal(
         selected.checkpoint,
@@ -46,10 +56,28 @@ test("normalizes the one-chain YAML without exposing RPC or deployer secrets", a
     assert.ok(!serializedPublicConfig.includes(TEST_KEY));
 });
 
+test("deployment YAML passes the optional additional asset into public and deployment configuration", async () => {
+    const { raw } = await readDeploymentConfig("deploy/config.yaml");
+    const additionalAssetToken = "0x00000000000000000000000000000000000000AB";
+    const selected = normalizeDeploymentConfig({ ...raw,
+        stoveGateway: { ...raw.stoveGateway, additionalAssetToken } }, {
+        BSC_TESTNET_RPC_URL: "https://rpc.invalid.example", COOK_DEPLOYER_PRIVATE_KEY: TEST_KEY
+    });
+    assert.equal(selected.deployConfig.stoveGateway.additionalAssetToken, getAddress(additionalAssetToken));
+    assert.equal(selected.publicConfig.stoveGateway.additionalAssetToken, getAddress(additionalAssetToken));
+    const withoutSecond = { ...raw, stoveGateway: { ...raw.stoveGateway } };
+    delete withoutSecond.stoveGateway.additionalAssetToken;
+    const legacy = normalizeDeploymentConfig(withoutSecond, {
+        BSC_TESTNET_RPC_URL: "https://rpc.invalid.example", COOK_DEPLOYER_PRIVATE_KEY: TEST_KEY
+    });
+    assert.equal(Object.hasOwn(legacy.deployConfig.stoveGateway, "additionalAssetToken"), false);
+    assert.equal(Object.hasOwn(legacy.publicConfig.stoveGateway, "additionalAssetToken"), false);
+});
+
 test("the YAML contains exactly one explicit network configuration", async () => {
     const { raw } = await readDeploymentConfig("deploy/config.yaml");
     assert.equal(raw.network, undefined);
-    assert.equal(raw.chainId, 11_155_111);
+    assert.equal(raw.chainId, 97);
     assert.equal(raw.networks, undefined);
 });
 
@@ -64,7 +92,7 @@ test("rejects missing secrets before deployment", async () => {
 test("YAML issuance fees inherit the shared uint256 validation", async () => {
     const { raw } = await readDeploymentConfig("deploy/config.yaml");
     const environment = {
-        SEPOLIA_RPC_URL: "https://rpc.invalid.example",
+        BSC_TESTNET_RPC_URL: "https://rpc.invalid.example",
         COOK_DEPLOYER_PRIVATE_KEY: TEST_KEY
     };
     const boundary = structuredClone(raw);
@@ -80,7 +108,7 @@ test("YAML issuance fees inherit the shared uint256 validation", async () => {
 test("allows shared recipients and rejects invalid or obsolete fee configuration", async () => {
     const { raw } = await readDeploymentConfig("deploy/config.yaml");
     const environment = {
-        SEPOLIA_RPC_URL: "https://rpc.invalid.example",
+        BSC_TESTNET_RPC_URL: "https://rpc.invalid.example",
         COOK_DEPLOYER_PRIVATE_KEY: TEST_KEY
     };
     const shared = structuredClone(raw);

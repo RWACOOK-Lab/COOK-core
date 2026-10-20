@@ -5,7 +5,7 @@ import { parseArgs } from "node:util";
 
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
-const KNOWN_CHAIN_IDS = { sepolia: "11155111", bsc: "56" };
+const KNOWN_CHAIN_IDS = { chapel: "97", bsc: "56" };
 const REQUIRED_VERIFICATIONS = [
   "chainIdMatched",
   "poolManagerRuntimeMatched",
@@ -30,15 +30,29 @@ export function assertBlock(value, label) {
   return value;
 }
 
+function normalizeNetwork(network, chainId) {
+  if (typeof network !== "string" || !/^[a-z0-9-]+$/.test(network)) {
+    throw new Error("network must be a Graph network identifier such as chapel or bsc");
+  }
+  // Deployment config filenames may say bsc-testnet; hosted manifests use chapel.
+  const normalized = network === "bsc-testnet" ? "chapel" : network;
+  if (chainId !== undefined && Object.hasOwn(KNOWN_CHAIN_IDS, normalized)
+    && String(chainId) !== KNOWN_CHAIN_IDS[normalized]) {
+    throw new Error(`chainId ${chainId} does not match ${normalized} (${KNOWN_CHAIN_IDS[normalized]})`);
+  }
+  return normalized;
+}
+
 export function fromDeployment(report, networkOverride) {
   if (report.schemaVersion !== 3 || report.status !== "complete") {
     throw new Error("deployment report must be a completed schemaVersion 3 report");
   }
   if (!networkOverride) {
-    throw new Error("--network is required when using --deployment (for example: sepolia or bsc)");
+    throw new Error("--network is required when using --deployment (for example: chapel or bsc)");
   }
+  networkOverride = normalizeNetwork(networkOverride);
   if (!Object.hasOwn(KNOWN_CHAIN_IDS, networkOverride)) {
-    throw new Error("--network must be sepolia or bsc when using --deployment");
+    throw new Error("--network must be chapel or bsc when using --deployment");
   }
   const reportChainId = String(report.chainId ?? "");
   const expectedChainId = KNOWN_CHAIN_IDS[networkOverride];
@@ -79,7 +93,7 @@ export function fromDeployment(report, networkOverride) {
   }
   assertAddress(registry.admin, "contracts.assetRegistry.admin");
 
-  return {
+  const config = {
     network: networkOverride,
     factory: factory.address,
     core: core.address,
@@ -90,10 +104,29 @@ export function fromDeployment(report, networkOverride) {
     registryStartBlock,
     poolManagerStartBlock: factoryStartBlock
   };
+  if (contracts.stoveGateway !== undefined) {
+    const gateway = contracts.stoveGateway;
+    if (report.verification.stoveGatewayBindingsMatched !== true) {
+      throw new Error("deployment verification failed: stoveGatewayBindingsMatched");
+    }
+    config.stoveGateway = assertAddress(gateway?.address, "contracts.stoveGateway.address");
+    config.stoveGatewayStartBlock = assertBlock(gateway?.deployedAtBlock, "contracts.stoveGateway.deployedAtBlock");
+    for (const field of ["router", "owner"]) {
+      assertAddress(gateway?.[field], `contracts.stoveGateway.${field}`);
+    }
+    assertAddress(gateway?.initialAssetToken, "contracts.stoveGateway.initialAssetToken");
+    if (typeof gateway.initialAssetSupported !== "boolean") {
+      throw new Error("contracts.stoveGateway.initialAssetSupported must be a boolean");
+    }
+  }
+  return config;
 }
 
 async function main() {
   const { values: { config: configPath, deployment: deploymentPath, network, output } } = parseArgs({
+    args: process.argv.length === 2
+      ? ["--deployment", resolve(ROOT, "../deployments/core/deployment.json"), "--network", "chapel"]
+      : process.argv.slice(2),
     options: {
       config: { type: "string" },
       deployment: { type: "string" },
@@ -120,9 +153,7 @@ async function main() {
   const raw = JSON.parse(await readFile(sourcePath, "utf8"));
   const config = deploymentPath ? fromDeployment(raw, network) : raw;
 
-  if (typeof config.network !== "string" || !/^[a-z0-9-]+$/.test(config.network)) {
-    throw new Error("network must be a Graph network identifier such as sepolia or bsc");
-  }
+  config.network = normalizeNetwork(config.network, config.chainId);
   assertAddress(config.factory, "factory");
   assertAddress(config.core, "core");
   assertAddress(config.assetRegistry, "assetRegistry");
@@ -131,8 +162,16 @@ async function main() {
   assertBlock(config.coreStartBlock, "coreStartBlock");
   assertBlock(config.registryStartBlock, "registryStartBlock");
   assertBlock(config.poolManagerStartBlock, "poolManagerStartBlock");
+  const hasStoveGateway = config.stoveGateway !== undefined || config.stoveGatewayStartBlock !== undefined;
+  if (hasStoveGateway) {
+    assertAddress(config.stoveGateway, "stoveGateway");
+    assertBlock(config.stoveGatewayStartBlock, "stoveGatewayStartBlock");
+  }
 
   let template = await readFile(resolve(ROOT, "subgraph.template.yaml"), "utf8");
+  template = template.replace(/  # BEGIN STOVE_GATEWAY\n([\s\S]*?)  # END STOVE_GATEWAY\n/, (_, source) =>
+    hasStoveGateway ? source : ""
+  );
   for (const [key, value] of Object.entries(config)) {
     template = template.replaceAll(`{{${key}}}`, String(value));
   }

@@ -2,22 +2,63 @@
 # To deploy another chain, edit or copy this file and replace every network,
 # V4 and initialization value. RPC URL and private key stay in .env.
 schemaVersion: 2
-chainId: 11155111
-rpcUrlEnv: SEPOLIA_RPC_URL
+chainId: 97
+rpcUrlEnv: BSC_TESTNET_RPC_URL
 deployerPrivateKeyEnv: COOK_DEPLOYER_PRIVATE_KEY
 confirmations: 2
 rpcTimeoutMs: 30000
 output: deployments/core/deployment.json
 
 v4:
-  poolManager: "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543"
-  poolManagerRuntimeHash: "0x09930125a49f5b95caf8052991cc14d1240dca8b43f42b899115b86867e4bce1"
+  poolManager: "0x987673f627Fd09CC231bFDbC9eE191052BF3196F"
+  poolManagerRuntimeHash: "0x73a4d3330caf9be30a3401938729654b31bac83c2925b7efd6d96557cfa25693"
 
 initialization:
   # Each current recipient may immediately transfer its own fee-receiving role.
-  issuanceFeeRecipient: "0x1111111111111111111111111111111111111111"
-  tradeFeeRecipient: "0x2222222222222222222222222222222222222222"
+  issuanceFeeRecipient: "0x96d66965c806a7d5bBE6D3b88Ae21a8C4092ff03"
+  tradeFeeRecipient: "0xA0a1ADf7A497643Ab02cd5270a12CE29032d2Bf0"
 
   # Native-token fee charged once per market creation, expressed in whole
-  # native-token units (ETH on Sepolia, BNB on BSC), not raw wei.
+  # native-token units (BNB on BSC), not raw wei.
   nativeIssuanceFee: "0.01"
+
+# Independent Stove mint/redeem gateway, enabled for the BSC Testnet deployment.
+# make deploy-core deploys it with COOK; omitted/false is a core-only deployment.
+# It is not automatically registered as a COOK paired asset.
+stoveGateway:
+  enabled: true
+  router: "0xD1fCC25B80Ec3d7f00ab948c1fFF0Ba75994ac0e"
+  # Constructor allowlist entry: Stove's default settlement asset on this chain.
+  initialAssetToken: "0x09671802Cc9Bbf6402f2e7a07b220Aa7b43D8c91"
+  # Optional second allowlist entry, enabled after deployment (BSC Testnet USDC).
+  # Gateway permission does not change which settlement assets Stove quotes.
+  additionalAssetToken: "0x4f891b3d31425fd9993789f0ce0577c3e953d099"
+  owner: "0x502fd2374142d93f3d3039575548719f63b2998e"
+  # Required on chain ID 56. Evidence paths are relative to this YAML file.
+  releaseGate:
+    routerPullsGatewayInput: false
+    userReceivesBothDirections: false
+    noSecondFeeAsset: false
+    stableAssetAndAccountingVerified: false
+    routerImplementationReviewed: false
+    realQuoteReplayAndRollbackTested: false
+    productionAccessApproved: false
+    evidencePath: ""
+
+# Local-only end-to-end rehearsal used by make fork-test. Deployment settings
+# above stay identical; only RPC, confirmations and output are isolated locally.
+forkTest:
+  uniswapDeployment: deployments/uniswap-v4/bsc-testnet.json
+  stoveConfig: deploy/stove-fork.yaml
+  registrationConfig: deploy/stove-assets.json
+  # Cook paired assets require 18 decimals: use a ShareToken, not whole-share TSLA.
+  ticker: TSLAs
+  # Stove Testnet only quotes USDT; the USDC Gateway allowlist does not enable USDC quotes.
+  purchaseAssets: [initial]
+  nativeBalance: "100"
+  roleNativeFunding: "0.05"
+  # 25 roles * 0.08 = 2 shares, bought with USDT on Stove QA.
+  # The scenario's initial FDV stays 100 (the protocol minimum is 10 shares).
+  rolePairedFunding: "0.08"
+  # Reject funding needs, quotes or simulated output above this share quantity.
+  maxStockAmount: "3"

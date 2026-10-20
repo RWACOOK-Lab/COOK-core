@@ -1,5 +1,6 @@
 # I08 Creator 发行仓位收益
 
+> 本页保留当时的历史审计/实现结果；旧测试网络入口与地址已撤下。当前 BSC Testnet 全流程以 `make fork-test` 和[本轮验收](../validation/t02-test-asset-lifecycle.md)为准。
 状态：已实现；2026-10-08 同步当前 D08 和收款地址规则，验证结论以本轮回归为准。
 
 ## 实现边界
@@ -16,4 +17,4 @@ Factory 的发行费/交易费收款地址独立换址不影响 Creator 身份�
 
 `test/integration/CookLaunchSettlement.t.sol` 及完整生命周期核对零额快照保护、双币排序、双资产实际费用、只有 Creator 可领、重复领取失败、支付失败恢复、用途不串账及发行本金不动。外部 LP 加入后 Creator 奖励按活跃 liquidity 稀释，份额必须按真实成交段核算。
 
-本轮全量测试、`d08-fork` 与 `t02-fork` 重新验证以上规则；历史测试数量、gas 和尺寸不代替当前证据。完整产品规则见 [D08](../specs/d08-creator-lp-rewards.md)。
+本轮全量测试、历史 fork 回归 与 历史 fork 回归 重新验证以上规则；历史测试数量、gas 和尺寸不代替当前证据。完整产品规则见 [D08](../specs/d08-creator-lp-rewards.md)。

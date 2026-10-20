@@ -78,8 +78,7 @@ library CookPayouts {
         if (pairedAmount == 0 && memeAmount == 0) revert NothingToClaim();
         rewards.paired = 0;
         rewards.meme = 0;
-        liability.value -= pairedAmount;
-        if (pairedAmount != 0) _safeTransfer(pairedAsset, creator, pairedAmount);
+        if (pairedAmount != 0) _payPairedAsset(liability, pairedAsset, creator, pairedAmount);
         if (memeAmount != 0) _safeTransfer(token, creator, memeAmount);
         emit CreatorIncomeClaimed(token, creator, pairedAmount, memeAmount);
     }
@@ -99,8 +98,7 @@ library CookPayouts {
         if (consumed == 0) revert NothingToClaim();
         if (state.ledger.holder < consumed) revert InsufficientPurposeBalance();
         state.ledger.holder -= consumed;
-        liability.value -= consumed;
-        _safeTransfer(pairedAsset, holder, consumed);
+        _payPairedAsset(liability, pairedAsset, holder, consumed);
         amount = consumed;
         emit HolderDividendsClaimed(token, holder, amount);
     }
@@ -125,13 +123,28 @@ library CookPayouts {
             state.ledger.platform = 0;
         }
         if (amount == 0) revert NothingToClaim();
-        liability.value -= amount;
-        _safeTransfer(pairedAsset, beneficiary, amount);
+        _payPairedAsset(liability, pairedAsset, beneficiary, amount);
         emit PairedIncomeClaimed(token, beneficiary, uint8(purpose), amount);
     }
 
     function _safeTransfer(address asset, address recipient, uint256 amount) private {
         if (!CookSafeTransfer.transfer(asset, recipient, amount)) revert AssetTransferFailed();
+    }
+
+    function _payPairedAsset(
+        CookTypes.AssetLiability storage liability,
+        address asset,
+        address recipient,
+        uint256 amount
+    ) private {
+        if (IERC20PayoutBalance(asset).balanceOf(address(this)) < liability.value) {
+            revert InsufficientAssetBacking();
+        }
+        liability.value -= amount;
+        _safeTransfer(asset, recipient, amount);
+        if (IERC20PayoutBalance(asset).balanceOf(address(this)) < liability.value) {
+            revert InsufficientAssetBacking();
+        }
     }
 
     function _requireIncomeCapacity(CookTypes.AccountingState storage state, uint128 income)

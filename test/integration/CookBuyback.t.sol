@@ -29,6 +29,17 @@ contract CookCoreBuybackHarness is CookCore {
             CookRewardMath.addAccountedIncome(_accounting[token].ledger.buyback, amount);
         pairedAssetLiability[_markets[token].pairedAsset].value += amount;
     }
+
+    // State-machine boundaries only; economic tests must generate fees through trades.
+    function creditTradeFees(address token, uint256 amount) external {
+        _accounting[token].cumulativeTradeFees += amount;
+    }
+
+    function buybackStateHash(address token) external view returns (bytes32) {
+        return keccak256(
+            abi.encode(_markets[token], _accounting[token], _observations[token], _execution)
+        );
+    }
 }
 
 contract CookBuybackTest is Deployers {
@@ -217,6 +228,122 @@ contract CookBuybackTest is Deployers {
         uint256 gasUsed = gasBefore - gasleft();
         emit log_named_uint("production buyback gas", gasUsed);
         assertLt(gasUsed, 900_000);
+    }
+
+    function test_incomeRefreshUsesGenerationMaximumAndExactBoundaryForBothOrderings() external {
+        _assertIncomeGenerations(tokenLow, LOW_PAIRED);
+        _assertIncomeGenerations(tokenHigh, HIGH_PAIRED);
+    }
+
+    function test_incomeRefreshSatisfiedThenPriceFailureRollsBackForBothOrderings() external {
+        _assertIncomeRefreshPriceRollback(tokenLow, LOW_PAIRED);
+        _assertIncomeRefreshPriceRollback(tokenHigh, HIGH_PAIRED);
+    }
+
+    function _assertIncomeGenerations(CookToken marketToken, address pairedAsset) private {
+        address token = address(marketToken);
+        _credit(token, pairedAsset, 0.01 ether);
+        vm.warp(vm.getBlockTimestamp() + 1_800);
+        (uint256 firstSpent,) = core.executeBuyback(token);
+        _assertIncomeState(token, 1, firstSpent);
+
+        _credit(token, pairedAsset, 0.1 ether);
+        core.creditTradeFees(token, 7);
+        vm.warp(vm.getBlockTimestamp() + 1_800);
+        (uint256 secondSpent,) = core.executeBuyback(token);
+        assertGt(secondSpent, firstSpent, "second spend must raise generation maximum");
+        _assertIncomeState(token, 2, secondSpent);
+
+        uint256 required = secondSpent;
+        for (uint256 generation = 0; generation < 2; ++generation) {
+            core.creditTradeFees(token, required - 1);
+            vm.warp(vm.getBlockTimestamp() + 1_800);
+            bytes32 stateBefore = core.buybackStateHash(token);
+            vm.expectRevert(
+                abi.encodeWithSelector(
+                    ICookCore.BuybackIncomeRefreshRequired.selector, required, required - 1
+                )
+            );
+            core.executeBuyback(token);
+            assertEq(core.buybackStateHash(token), stateBefore);
+
+            core.creditTradeFees(token, 1);
+            (uint256 refreshedSpent,) = core.executeBuyback(token);
+            assertLt(refreshedSpent, required, "new generation must discard previous maximum");
+            _assertIncomeState(token, 1, refreshedSpent);
+
+            // The free second execution checkpoints even income below the refresh gate.
+            core.creditTradeFees(token, 13);
+            vm.warp(vm.getBlockTimestamp() + 1_800);
+            (uint256 nextSpent,) = core.executeBuyback(token);
+            assertLt(nextSpent, refreshedSpent);
+            _assertIncomeState(token, 2, refreshedSpent);
+            required = refreshedSpent;
+
+            vm.warp(vm.getBlockTimestamp() + 300);
+            vm.expectRevert(
+                abi.encodeWithSelector(ICookCore.BuybackIncomeRefreshRequired.selector, required, 0)
+            );
+            core.executeBuyback(token);
+        }
+    }
+
+    function _assertIncomeState(address token, uint8 count, uint256 required) private view {
+        ICookCore.MarketView memory market_ = core.market(token);
+        assertEq(market_.consecutiveBuybacks, count);
+        assertEq(market_.buybackIncomeRefreshMinimum, required);
+        assertEq(market_.buybackIncomeCheckpoint, core.accounting(token).cumulativeTradeFees);
+        assertEq(market_.lastSuccessfulBuyback, vm.getBlockTimestamp());
+    }
+
+    function _assertIncomeRefreshPriceRollback(CookToken marketToken, address pairedAsset) private {
+        address token = address(marketToken);
+        _credit(token, pairedAsset, 0.01 ether);
+        for (uint256 i = 0; i < 2; ++i) {
+            vm.warp(vm.getBlockTimestamp() + 1_800);
+            core.executeBuyback(token);
+        }
+
+        vm.warp(vm.getBlockTimestamp() + 1_800);
+        MockSPCX(pairedAsset).mint(TRADER, 100 ether);
+        address executor = core.swapExecutor();
+        vm.prank(TRADER);
+        MockSPCX(pairedAsset).approve(executor, type(uint256).max);
+        _trade(token, 10 ether, TRADER);
+        ICookCore.MarketView memory market_ = core.market(token);
+        uint256 newIncome =
+            core.accounting(token).cumulativeTradeFees - market_.buybackIncomeCheckpoint;
+        if (newIncome < market_.buybackIncomeRefreshMinimum) {
+            core.creditTradeFees(token, market_.buybackIncomeRefreshMinimum - newIncome);
+        }
+        assertGe(
+            core.accounting(token).cumulativeTradeFees - market_.buybackIncomeCheckpoint,
+            market_.buybackIncomeRefreshMinimum
+        );
+
+        bytes32 stateBefore = core.buybackStateHash(token);
+        uint256 supplyBefore = marketToken.totalSupply();
+        uint256 liabilityBefore = core.pairedAssetLiability(pairedAsset);
+        uint256 balanceBefore = MockSPCX(pairedAsset).balanceOf(address(core));
+        uint256 executorBalanceBefore = MockSPCX(pairedAsset).balanceOf(core.swapExecutor());
+        PoolId poolId = PoolId.wrap(market_.poolId);
+        (uint160 priceBefore, int24 tickBefore, uint24 protocolFeeBefore, uint24 lpFeeBefore) =
+            manager.getSlot0(poolId);
+
+        vm.expectRevert(ICookCore.PriceLimitExceeded.selector);
+        core.executeBuyback(token);
+
+        assertEq(core.buybackStateHash(token), stateBefore);
+        assertEq(marketToken.totalSupply(), supplyBefore);
+        assertEq(core.pairedAssetLiability(pairedAsset), liabilityBefore);
+        assertEq(MockSPCX(pairedAsset).balanceOf(address(core)), balanceBefore);
+        assertEq(MockSPCX(pairedAsset).balanceOf(core.swapExecutor()), executorBalanceBefore);
+        (uint160 priceAfter, int24 tickAfter, uint24 protocolFeeAfter, uint24 lpFeeAfter) =
+            manager.getSlot0(poolId);
+        assertEq(priceAfter, priceBefore);
+        assertEq(tickAfter, tickBefore);
+        assertEq(protocolFeeAfter, protocolFeeBefore);
+        assertEq(lpFeeAfter, lpFeeBefore);
     }
 
     function _assertSuccessfulBuyback(CookToken marketToken, address pairedAsset) private {

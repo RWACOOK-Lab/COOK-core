@@ -64,8 +64,8 @@ test("fee interfaces expose independent recipients without legacy aliases", asyn
     }
 });
 
-test("paired asset delivery exposes ERC20 transfers, approvals and metadata", async () => {
-    const abi = JSON.parse(await readFile("TO-MM/abi/ERC20.json", "utf8"));
+test("paired asset ABI exposes ERC20 transfers, approvals and metadata", async () => {
+    const abi = JSON.parse(await readFile("subgraph/abis/ERC20.json", "utf8"));
     const functions = new Set(abi.filter((entry) => entry.type === "function").map((entry) => entry.name));
     for (const name of ["name", "symbol", "decimals", "totalSupply", "balanceOf", "allowance", "approve", "transfer", "transferFrom"]) {
         assert.ok(functions.has(name), `missing paired-asset ${name}`);

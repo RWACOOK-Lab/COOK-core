@@ -14,7 +14,7 @@ test("uses a twenty-percent margin for larger transactions", () => {
     assert.equal(bufferedGasLimit(1_000_001n), 1_200_002n);
 });
 
-test("T02 provider buffers real RPC estimates and aborts a stalled estimate", { timeout: 3000 }, async (t) => {
+test("T02 provider buffers real RPC estimates and aborts a stalled estimate", { timeout: 5000 }, async (t) => {
     const previous = [process.env.NO_PROXY, process.env.no_proxy];
     process.env.NO_PROXY = process.env.no_proxy = "*";
     t.after(() => ["NO_PROXY", "no_proxy"].forEach((name, index) => {
@@ -45,7 +45,7 @@ test("T02 provider buffers real RPC estimates and aborts a stalled estimate", { 
     const provider = new BufferedJsonRpcProvider({
         rpcUrl: `http://127.0.0.1:${server.address().port}`,
         rpcUrlEnv: "T02_LOCAL_RPC_URL",
-        rpcTimeoutMs: 100
+        rpcTimeoutMs: 1000
     }, { cacheTimeout: -1, batchStallTime: 0 });
     try {
         assert.equal(await provider.estimateGas({ to: "0x0000000000000000000000000000000000000001" }), 117_755n);

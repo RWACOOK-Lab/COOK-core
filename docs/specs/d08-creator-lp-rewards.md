@@ -1,5 +1,6 @@
 # D08 Creator 初始 LP 收益权
 
+> 本页保留当时的历史审计/实现结果；旧测试网络入口与地址已撤下。当前 BSC Testnet 全流程以 `make fork-test` 和[本轮验收](../validation/t02-test-asset-lifecycle.md)为准。
 状态：合约、公开 ABI 与子图已实现；2026-09-28 记录为历史验收。本轮 2026-10-08 收款地址改动不改变 D08 机制，相关全量及 fork 测试必须重新运行；发布前审计仍待完成。
 
 ## 已确认的产品规则
@@ -26,7 +27,7 @@
 
 ## 2026-09-28 历史验收记录（不代替本轮结果）
 
-- `forge test -vv`：37 个套件，263 项通过，包括真实官方 V4 PoolManager/PositionManager、Creator 后续收益按活跃流动性稀释、根据实际 Swap 事件独立核算买卖双向的逐段股币金额和 LP 应得、Sepolia 固定区块 fork、状态机 invariant 与经济仿真。
+- `forge test -vv`：37 个套件，263 项通过，包括真实官方 V4 PoolManager/PositionManager、Creator 后续收益按活跃流动性稀释、根据实际 Swap 事件独立核算买卖双向的逐段股币金额和 LP 应得、旧测试网络 固定区块 fork、状态机 invariant 与经济仿真。
 - 18 个连续外部区间触发 16 段上限的测试验证预演与执行一致、部分成交和未用输入归还；该路径实测 1,898,478 gas。普通单笔路径实测 648,508 gas。
 - `CookCore` runtime 为 24,139 B，低于 EIP-170 24,576 B 绝对上限及修订后的 D07 24,500 B 项目门槛；旧 LP 小时流与三路回流余额已从公开会计视图移除。
-- `make fmt lint build abi-check`、Anvil 部署冒烟测试、JavaScript 部署测试、子图构建及映射测试均通过。`make d08-fork` 运行单市场官方 V4 fork 快速回归；`make t02-fork` 在本地 Sepolia fork 上完成 19 笔部署交易、178 笔生命周期交易、8 个预期失败和 306 项精确断言，结果为 `passed`，并保存结构化证据。
+- `make fmt lint build abi-check`、Anvil 部署冒烟测试、JavaScript 部署测试、子图构建及映射测试均通过。历史 fork 回归 运行单市场官方 V4 fork 快速回归；历史 fork 回归 在本地 旧测试网络 fork 上完成 19 笔部署交易、178 笔生命周期交易、8 个预期失败和 306 项精确断言，结果为 `passed`，并保存结构化证据。

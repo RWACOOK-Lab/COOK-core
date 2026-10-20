@@ -6,6 +6,7 @@ import path from "node:path";
 import { Interface, MaxUint256 } from "ethers";
 
 import {
+    deployCook,
     findSequenceSalt,
     linkArtifactBytecode,
     loadOrCreateState,
@@ -17,19 +18,40 @@ import {
     validateRecoverableSequenceDeployer,
     verifySystem
 } from "./deploy-cook.mjs";
+import { RpcProvider } from "./rpc-provider.mjs";
 
 const ADDRESS_ONE = "0x0000000000000000000000000000000000000001";
 const ADDRESS_TWO = "0x0000000000000000000000000000000000000002";
 const HASH_ONE = `0x${"11".repeat(32)}`;
 
-test("normalizes a generic BSC deployment without hard-coded network assumptions", () => {
+test("deployment-owned providers read fresh pending nonces for consecutive guard checks", async (t) => {
+    const stopped = new Error("stop after nonce checks before deployment");
+    let requests = 0;
+    t.mock.method(RpcProvider.prototype, "getNetwork", async () => ({ chainId: 97n }));
+    t.mock.method(RpcProvider.prototype, "_perform", async (request) => {
+        assert.equal(request.method, "getTransactionCount");
+        return ++requests;
+    });
+    t.mock.method(RpcProvider.prototype, "getCode", async function () {
+        const first = await this.getTransactionCount(ADDRESS_TWO, "pending");
+        const second = await this.getTransactionCount(ADDRESS_TWO, "pending");
+        assert.deepEqual([first, second], [1, 2]);
+        throw stopped;
+    });
+    await assert.rejects(() => deployCook({
+        chainId: 97n, poolManager: ADDRESS_ONE, rpcUrl: "http://127.0.0.1:1"
+    }, { build: false }), (error) => error === stopped);
+    assert.equal(requests, 2);
+});
+
+test("normalizes a generic BSC Testnet deployment without hard-coded network assumptions", () => {
     const config = normalizeConfig(
         {
             schemaVersion: 2,
-            network: "bsc",
-            chainId: 56,
-            rpcUrlEnv: "BSC_RPC_URL",
-            privateKeyEnv: "BSC_DEPLOYER_PRIVATE_KEY",
+            network: "bsc-testnet",
+            chainId: 97,
+            rpcUrlEnv: "BSC_TESTNET_RPC_URL",
+            privateKeyEnv: "COOK_DEPLOYER_PRIVATE_KEY",
             poolManager: ADDRESS_ONE,
             poolManagerRuntimeHash: HASH_ONE,
             assetRegistry: ADDRESS_TWO,
@@ -37,15 +59,15 @@ test("normalizes a generic BSC deployment without hard-coded network assumptions
             issuanceFeeRecipient: ADDRESS_TWO,
             tradeFeeRecipient: ADDRESS_ONE,
             confirmations: 3,
-            output: "deployments/bsc.json"
+            output: "deployments/bsc-testnet.json"
         },
         {
-            BSC_RPC_URL: "https://rpc.example.invalid",
-            BSC_DEPLOYER_PRIVATE_KEY: `0x${"22".repeat(32)}`
+            BSC_TESTNET_RPC_URL: "https://rpc.example.invalid",
+            COOK_DEPLOYER_PRIVATE_KEY: `0x${"22".repeat(32)}`
         }
     );
 
-    assert.equal(config.chainId, 56n);
+    assert.equal(config.chainId, 97n);
     assert.equal(config.nativeIssuanceFee, 1_000_000_000_000_000n);
     assert.equal(config.rpcUrl, "https://rpc.example.invalid");
     assert.equal(config.deployTestAssets, false);
@@ -56,10 +78,10 @@ test("supports an explicitly marked test-asset deployment", () => {
     const config = normalizeConfig(
         {
             schemaVersion: 2,
-            network: "sepolia-t02",
-            chainId: 11_155_111,
-            rpcUrlEnv: "SEPOLIA_RPC_URL",
-            privateKeyEnv: "SEPOLIA_DEPLOYER_PRIVATE_KEY",
+            network: "bsc-testnet-test-assets",
+            chainId: 97,
+            rpcUrlEnv: "BSC_TESTNET_RPC_URL",
+            privateKeyEnv: "COOK_DEPLOYER_PRIVATE_KEY",
             poolManager: ADDRESS_ONE,
             poolManagerRuntimeHash: HASH_ONE,
             deployTestAssets: true,
@@ -67,11 +89,11 @@ test("supports an explicitly marked test-asset deployment", () => {
             issuanceFeeRecipient: ADDRESS_TWO,
             tradeFeeRecipient: ADDRESS_ONE,
             confirmations: 1,
-            output: "deployments/sepolia-t02.json"
+            output: "deployments/bsc-testnet-test-assets.json"
         },
         {
-            SEPOLIA_RPC_URL: "https://rpc.example.invalid",
-            SEPOLIA_DEPLOYER_PRIVATE_KEY: `0x${"33".repeat(32)}`
+            BSC_TESTNET_RPC_URL: "https://rpc.example.invalid",
+            COOK_DEPLOYER_PRIVATE_KEY: `0x${"33".repeat(32)}`
         }
     );
 
@@ -84,9 +106,9 @@ test("supports deploying the production asset registry with the core system", ()
     const config = normalizeConfig(
         {
             schemaVersion: 2,
-            network: "sepolia",
-            chainId: 11_155_111,
-            rpcUrlEnv: "SEPOLIA_RPC_URL",
+            network: "bsc-testnet",
+            chainId: 97,
+            rpcUrlEnv: "BSC_TESTNET_RPC_URL",
             privateKeyEnv: "COOK_DEPLOYER_PRIVATE_KEY",
             poolManager: ADDRESS_ONE,
             poolManagerRuntimeHash: HASH_ONE,
@@ -95,10 +117,10 @@ test("supports deploying the production asset registry with the core system", ()
             issuanceFeeRecipient: ADDRESS_TWO,
             tradeFeeRecipient: ADDRESS_ONE,
             confirmations: 1,
-            output: "deployments/sepolia.json"
+            output: "deployments/bsc-testnet.json"
         },
         {
-            SEPOLIA_RPC_URL: "https://rpc.example.invalid",
+            BSC_TESTNET_RPC_URL: "https://rpc.example.invalid",
             COOK_DEPLOYER_PRIVATE_KEY: `0x${"44".repeat(32)}`
         }
     );
@@ -114,10 +136,10 @@ test("rejects numeric issuance fees before JSON precision can be lost", () => {
             normalizeConfig(
                 {
                     schemaVersion: 2,
-                    network: "bsc",
-                    chainId: 56,
-                    rpcUrlEnv: "BSC_RPC_URL",
-                    privateKeyEnv: "BSC_DEPLOYER_PRIVATE_KEY",
+                    network: "bsc-testnet",
+                    chainId: 97,
+                    rpcUrlEnv: "BSC_TESTNET_RPC_URL",
+                    privateKeyEnv: "COOK_DEPLOYER_PRIVATE_KEY",
                     poolManager: ADDRESS_ONE,
                     poolManagerRuntimeHash: HASH_ONE,
                     assetRegistry: ADDRESS_TWO,
@@ -125,11 +147,11 @@ test("rejects numeric issuance fees before JSON precision can be lost", () => {
                     issuanceFeeRecipient: ADDRESS_TWO,
                     tradeFeeRecipient: ADDRESS_ONE,
                     confirmations: 3,
-                    output: "deployments/bsc.json"
+                    output: "deployments/bsc-testnet.json"
                 },
                 {
-                    BSC_RPC_URL: "https://rpc.example.invalid",
-                    BSC_DEPLOYER_PRIVATE_KEY: `0x${"22".repeat(32)}`
+                    BSC_TESTNET_RPC_URL: "https://rpc.example.invalid",
+                    COOK_DEPLOYER_PRIVATE_KEY: `0x${"22".repeat(32)}`
                 }
             ),
         /nativeIssuanceFee must be a decimal string/

@@ -46,15 +46,15 @@ mockSPCX 的主实例拟用标准 18 位精度 ERC-20，支持测试发放；它
 
 上述选择不改变发行曲线、手续费分配或奖励计算公式；Q09 确定 Dev 分配的受益人，Q10 确定资料存储边界，Q11 确定交易原子性的范围。当前这两批产品问题均已回答；V02/D03 已固定价格对齐与尾差边界，正式 Stove 资料和部署实参仍在 P2 提供。
 
-## 4. 测试网络与启动顺序
+## 4. 测试网络与启动顺序（2026-10-17 更新）
 
-用户确认：非本地测试环境使用 **Ethereum Sepolia（chain ID 11155111）**，接入该网络的官方 Uniswap V4；本地继续使用 Anvil。两处均自行部署 mockSPCX，按需复制测试实例。[官方 V4 Sepolia 部署表](https://developers.uniswap.org/docs/protocols/v4/deployments#sepolia-11155111)
+用户确认公共测试网使用 **BSC Testnet（chain ID 97）**，自部署 Cook 所需完整 Uniswap V4；生产目标仍为 BSC。创建 Meme、交易、LP、分红和回购必须覆盖完整依赖，V4 部署范围为 PoolManager、Permit2、PositionDescriptor、PositionManager、StateView。
 
-Sepolia 上发行费与 gas 使用测试 ETH，生产 BSC 上使用 BNB；发行费仍是部署时初始化的原生资产最小单位数量。两种环境分别配置费用，不按 ETH/BNB 汇率换算。交易手续费和玩法收益仍用配对股币，测试时即 mockSPCX，所有产品公式保持原口径。
+完整本地演练使用 `make fork-test`：从启动时最新 BSC Testnet 块创建 Anvil fork，核验并复用既有完整 V4，再按 `DEPLOY_CONFIG`（默认 `deploy/config.yaml`）部署真实 `CookAssetRegistry`、Cook 和 Gateway，登记并买入真实 ShareToken 后执行全部 T02 场景，不重新部署 V4 或 Mock 资产。默认仅用部署钱包在源块已有的 USDT 买入 2 股 TSLAs，累计最多 3 股；不请求 USDC 报价，Gateway 的可选 USDC 白名单独立保留。
 
-生产目标仍为 BSC。Sepolia 联调通过后，发布前仍需完成本地 BSC fork 回归、真实 Stove 接入及最终参数核验；本地 fork 不向 BSC 广播交易。
+`.env` 提供配置指定的部署私钥、`STOVE_TOKENS_API_URL`、`STOVE_API_KEY`、`STOVE_API_SECRET` 及可持续读取固定历史状态的 RPC；上游优先级为 `forkTest.rpcUrlEnv`、非空 `BSC_TESTNET_FORK_RPC_URL`、生产 `rpcUrlEnv`。`anvil_setBalance` 只提供本地 BNB，不发放 USDT 或股票；所有链上写交易只发 localhost，不改变上游余额。完整流程见 [fork-test 说明](validation/fork-test-guide.md)。
 
-现有产品选择足以启动 P0，无需增加一轮产品确认：先 D02 核对并锁定底座/工具版本及两链地址，再 E01 初始化 Foundry/Anvil、mockSPCX、测试和 CI 配置，随后执行 V01–V05 并形成 G1 规格。Sepolia 的 RPC、测试签名账户和测试 ETH 在实际公共测试网部署前准备；它们不阻塞本地环境初始化。此次只更新文档，未执行环境初始化或部署。
+公网部署与本地演练分开：`make deploy-uni` / `make deploy-core` 使用实际测试 BNB；本地 fork 地址与 receipt 不作为公网交付证据。股币交易费、分红及回购公式保持当前口径，发行费与 gas 在 BSC Testnet 使用测试 BNB。真实 Stove 接入、正式参数和主网兼容性仍须独立验收。
 
 ## 5. 2026-10-08 手续费收款与工作区交付
 
@@ -62,6 +62,6 @@ Sepolia 上发行费与 gas 使用测试 ETH，生产 BSC 上使用 BNB；发行
 
 两个地址存于 Factory，Core 领取平台交易费时读取 Factory。领取缓存实际收款人，转账与事件共用快照；不增加额外管理员或救援权限。
 
-尚未正式上线，仓库统一新版接口、配置与报告，不保留兼容别名。范围包括合约、Subgraph、全部相关脚本/测试/文档、ABI 与 TO-MM；TO-MM 标为 `not_deployed`，移除旧 COOK 地址、样例市场和链证据，保留第三方参考与参数化示例。
+尚未正式上线，仓库统一新版接口、配置与报告，不保留兼容别名。范围包括合约、Subgraph、全部相关脚本/测试/文档与 ABI；移除旧 COOK 地址、样例市场和链证据，公共网络地址和交易证据在实际部署核验后生成。
 
-本次必须实际运行 deploy-test、T02 fork、部署 fork、D08 fork 和其他规定门禁。只交付用户可审阅的未提交工作区 diff 与本轮测试证据，不自行 commit、push 或广播到公共网络。
+当前必须实际运行 deploy-test、完整 `make fork-test` 和其他规定门禁。只交付用户可审阅的未提交工作区 diff 与本轮测试证据，不自行 commit、push 或广播到公共网络。

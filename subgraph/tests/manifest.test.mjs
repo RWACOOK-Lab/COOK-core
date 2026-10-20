@@ -16,6 +16,7 @@ for (const [name, required] of Object.entries({
   CookCore: ["CookCore", "ERC20"],
   CookAssetRegistry: ["CookAssetRegistry", "CookCore", "ERC20"],
   PoolManager: ["PoolManager", "CookCore"],
+  CookStoveGateway: ["CookStoveGateway"],
   CookToken: ["CookToken", "CookCore"]
 })) {
   test(`${name} declares runtime ABIs including shared calls`, () => {
@@ -28,7 +29,8 @@ test("entity declarations include cross-source writes", () => {
   for (const [name, required] of Object.entries({
     CookFactory: ["Market", "Pool", "Holder", "PendingMarket", "FeeRecipientChange", "IssuanceFeeClaim"],
     CookCore: ["Holder", "PendingMarket"],
-    PoolManager: ["MarketDayData", "MarketHourData", "PendingMarket", "LiquidityChange"]
+    PoolManager: ["MarketDayData", "MarketHourData", "PendingMarket", "LiquidityChange"],
+    CookStoveGateway: ["StoveGateway", "StoveGatewayAsset", "StoveAssetSupportChange", "StoveTrade"]
   })) {
     const entities = new Set(mappings.get(name).entities);
     for (const entity of required) assert.ok(entities.has(entity), `${name} missing ${entity}`);
@@ -48,4 +50,10 @@ test("event signatures match packaged ABIs", () => {
       }), `ABI mismatch for ${handler.event}`);
     }
   }
+});
+
+
+test("Gateway trade handler requests receipts for verified Router fees", () => {
+  const trade = mappings.get("CookStoveGateway").eventHandlers.find(handler => handler.handler === "handleStoveTradeExecuted");
+  assert.equal(trade.receipt, true);
 });

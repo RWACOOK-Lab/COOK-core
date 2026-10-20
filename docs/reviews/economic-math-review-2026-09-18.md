@@ -1,5 +1,6 @@
 # COOK 经济与数学模型专项复核及修复
 
+> 本页保留当时的历史审计/实现结果；旧测试网络入口与地址已撤下。当前 BSC Testnet 全流程以 `make fork-test` 和[本轮验收](../validation/t02-test-asset-lifecycle.md)为准。
 日期：2026-09-18。基线：`5ecb4fe` 加当前工作区中的 P1 修正；使用 Foundry v1.8.3、Solidity 0.8.26 和仓库锁定的 V4 依赖。首轮复核发现 ECON-01～03 后，本轮按用户要求同步修改生产合约、实验模型、独立参考模型、规格与回归测试。随后补充复查又发现提前尘埃持仓和跨两次回购两个边界，现已按[补充复查](economic-fix-recheck-2026-09-18.md)继续修复；本文中的首轮实测数字保留为问题来源记录。2026-09-20 的更多轮结果与当前 V1.8 规则见 [T04 验收记录](../validation/t04-economic-availability.md)。
 
 ## 1. 结论
@@ -106,7 +107,7 @@ forge test --match-contract CookEconomicReviewTest -vv
 
 当前该合约 16 项通过：7 项本轮经济修复/对照，加 9 项继承的真实回购边界测试。另有 holder、发行回流、生产数学、实验账务模型与 Python 独立模型回归。
 
-最终 `make ci` 通过：Solidity 209 项通过、0 失败，3 项外部链用例因未配置 BSC/Sepolia RPC 按设计跳过；Python 独立模型 13 项、Node 部署/ABI 测试 13 项全部通过，Anvil 完整部署、恢复校验与市场创建冒烟通过。`CookCore` runtime 为 22,619 B，低于 23,000 B 项目门禁。
+最终 `make ci` 通过：Solidity 209 项通过、0 失败，3 项外部链用例因未配置 BSC/旧测试网络 RPC 按设计跳过；Python 独立模型 13 项、Node 部署/ABI 测试 13 项全部通过，Anvil 完整部署、恢复校验与市场创建冒烟通过。`CookCore` runtime 为 22,619 B，低于 23,000 B 项目门禁。
 
 尚未因此关闭 T04。剩余经济工作包括：
 

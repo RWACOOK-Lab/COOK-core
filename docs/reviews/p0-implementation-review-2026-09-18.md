@@ -1,5 +1,6 @@
 # P0 实现复查与优化记录
 
+> 本页保留当时的历史审计/实现结果；旧测试网络入口与地址已撤下。当前 BSC Testnet 全流程以 `make fork-test` 和[本轮验收](../validation/t02-test-asset-lifecycle.md)为准。
 日期：2026-09-18。复查基线为 `750c012...d682382`（`finish P0`），并以当前 HEAD 的实际文件为准核对后续修订。规格来源为 TODO 的 P0 清单、D02–D05/D07、P0 实验报告和产品/实施计划。
 
 ## Standards
@@ -33,4 +34,4 @@
 - Solidity 29 个套件共 165 项：162 通过、0 失败、3 跳过；Python 独立模型 12 项全部通过；Node 部署器 11 项全部通过；
 - Anvil smoke 完成整套部署、绑定验证和市场创建；仓库不维护 `.github/workflows/ci.yml`，本地与外部流水线统一调用 `make ci`。
 
-跳过项是 BSC、Sepolia 固定部署 fork 和 Sepolia 完整生命周期测试，原因均为对应 RPC 未配置。这不替代后续提供 archive RPC 后的两链区块哈希验证。
+跳过项是 BSC、旧测试网络 固定部署 fork 和 旧测试网络 完整生命周期测试，原因均为对应 RPC 未配置。这不替代后续提供 archive RPC 后的两链区块哈希验证。
