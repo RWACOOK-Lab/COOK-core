@@ -246,8 +246,8 @@ test("Gateway mines default-asset buy/sell, rejects both after removal and clean
         assert.equal(report.initialAssetToken.address, config.initialAssetToken);
         assert.equal(report.initialAssetToken.decimals, 18);
         assert.deepEqual(report.trades.map(trade => trade.assetToken), [config.initialAssetToken, config.initialAssetToken]);
-        assert.deepEqual(report.trades.map(trade => trade.amountInSpent), ["101", "1"]);
-        assert.deepEqual(report.trades.map(trade => trade.refund), ["9", "1"]);
+        assert.deepEqual(report.trades.map(trade => trade.amountInSpent), ["100", "1"]);
+        assert.deepEqual(report.trades.map(trade => trade.refund), ["10", "1"]);
         assert.equal(report.assetSupport.removed.status, 1);
         assert.equal(report.assetSupport.restored.status, 1);
         assert.deepEqual(report.assetSupport.blockedTrades.map(trade => trade.direction), ["mint", "redeem"]);

@@ -1,4 +1,4 @@
-import { Address, BigInt, Entity, Value, ethereum } from "@graphprotocol/graph-ts";
+import { Address, BigInt, Bytes, Entity, Value, ethereum } from "@graphprotocol/graph-ts";
 import {
   BuybackExecuted,
   CreatorIncomeClaimed,
@@ -37,6 +37,7 @@ import {
 } from "./common";
 import { updateUserSwapSnapshots } from "./snapshots";
 import { getOrCreateHolder } from "./holders";
+import { matchQuickReceipt } from "./quick-receipt";
 
 export function handleMarketRegistered(event: MarketRegistered): void {
   const pending = new PendingMarket(event.params.poolId);
@@ -95,6 +96,12 @@ export function handleSwapExecuted(event: SwapExecuted): void {
   swap.pairedAsset = market.pairedAsset;
   swap.payer = event.params.payer;
   swap.recipient = event.params.recipient;
+  swap.trader = event.params.buyMeme ? event.params.recipient : event.params.payer;
+  const quick = matchQuickReceipt(event, event.params.token, market.pairedAsset, event.params.payer);
+  if (quick !== null && quick.coreIndex.equals(event.logIndex)) {
+    swap.trader = Bytes.fromUint8Array(quick.final.topics[3].slice(12));
+    swap.quickTrade = event.transaction.hash.concatI32(quick.final.logIndex.toI32());
+  }
   swap.buyMeme = event.params.buyMeme;
   swap.amountIn = event.params.actualAmountIn;
   swap.amountOut = event.params.amountOut;

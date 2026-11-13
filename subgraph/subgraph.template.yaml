@@ -53,6 +53,14 @@ dataSources:
   - kind: ethereum/contract
     name: CookCore
     network: "{{network}}"
+    # BEGIN QUICK_CORE_CONTEXT
+    context:
+      quickTradeRouter: { type: Bytes, data: "{{quickTradeRouter}}" }
+      quickCore: { type: Bytes, data: "{{core}}" }
+      quickGateway: { type: Bytes, data: "{{stoveGateway}}" }
+      quickUSDT: { type: Bytes, data: "{{quickTradeUSDT}}" }
+      quickStove: { type: Bytes, data: "{{quickTradeStove}}" }
+    # END QUICK_CORE_CONTEXT
     source:
       address: "{{core}}"
       abi: CookCore
@@ -91,6 +99,9 @@ dataSources:
           handler: handleMarketRegistered
         - event: SwapExecuted(indexed address,indexed address,indexed address,bool,uint256,uint256,uint256,uint256)
           handler: handleSwapExecuted
+          # BEGIN QUICK_CORE_RECEIPT
+          receipt: true
+          # END QUICK_CORE_RECEIPT
         - event: TradeFeeAllocated(indexed address,uint256,uint256)
           handler: handleTradeFeeAllocated
         - event: HolderBudgetRedirected(indexed address,uint256)
@@ -178,6 +189,14 @@ dataSources:
   - kind: ethereum/contract
     name: CookStoveGateway
     network: "{{network}}"
+    # BEGIN QUICK_GATEWAY_CONTEXT
+    context:
+      quickTradeRouter: { type: Bytes, data: "{{quickTradeRouter}}" }
+      quickCore: { type: Bytes, data: "{{core}}" }
+      quickGateway: { type: Bytes, data: "{{stoveGateway}}" }
+      quickUSDT: { type: Bytes, data: "{{quickTradeUSDT}}" }
+      quickStove: { type: Bytes, data: "{{quickTradeStove}}" }
+    # END QUICK_GATEWAY_CONTEXT
     source:
       address: "{{stoveGateway}}"
       abi: CookStoveGateway
@@ -208,6 +227,35 @@ dataSources:
         - event: Unpaused(address)
           handler: handleStoveUnpaused
   # END STOVE_GATEWAY
+  # BEGIN QUICK_TRADE
+  - kind: ethereum/contract
+    name: CookQuickTradeRouter
+    network: "{{network}}"
+    context:
+      quickTradeRouter: { type: Bytes, data: "{{quickTradeRouter}}" }
+      quickCore: { type: Bytes, data: "{{core}}" }
+      quickGateway: { type: Bytes, data: "{{stoveGateway}}" }
+      quickUSDT: { type: Bytes, data: "{{quickTradeUSDT}}" }
+      quickStove: { type: Bytes, data: "{{quickTradeStove}}" }
+    source:
+      address: "{{quickTradeRouter}}"
+      abi: CookQuickTradeRouter
+      startBlock: {{quickTradeStartBlock}}
+    mapping:
+      kind: ethereum/events
+      apiVersion: 0.0.9
+      language: wasm/assemblyscript
+      file: ./src/quick-trade.ts
+      entities:
+        - QuickTrade
+      abis:
+        - name: CookQuickTradeRouter
+          file: ./abis/CookQuickTradeRouter.json
+      eventHandlers:
+        - event: QuickTradeExecuted(indexed bytes32,indexed bytes32,indexed address,address,address,bool,uint256,uint256,uint256,uint256,uint256,uint256,uint256)
+          handler: handleQuickTradeExecuted
+          receipt: true
+  # END QUICK_TRADE
 templates:
   - kind: ethereum/contract
     name: CookToken

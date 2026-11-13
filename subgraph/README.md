@@ -62,6 +62,8 @@ Gateway 成交 handler 使用官方 `receipt: true` 读取同笔交易回执，�
 
 生成的 `subgraph.yaml`、`subgraph.fixture.yaml`、`generated/` 和 `build/` 都是本地产物，已加入本目录 `.gitignore`。应提交模板和网络配置样例，不应提交带临时/错误地址的 manifest。
 
+使用 `--deployment` 时会自动发现该报告同目录的 `quick-trade.json`，校验链和原合约绑定后加入快捷Router。未部署时没有该文件则保持旧清单；已有但错误的文件会报错。显式 `--quick-trade` 仍可指定其他文件。当前项目的测试网和主网源文件分别为 `deployments/bsctest-core/deployment.json`、`deployments/bsc-mainnet/deployment.json`，完整操作见[快捷增量部署](../docs/deployment/quick-trade-incremental.md)。
+
 部署前确认索引服务支持 chain ID 97；自建 graph-node 应将 `chapel` 绑定实际 BSC Testnet RPC，与生成的 manifest 一致。以下是通用发布命令，不能据此推断某托管服务已支持该网络：
 
 ```bash
@@ -96,3 +98,13 @@ npm run test:mappings
 - `StoveTrade` 是 Gateway 的 Stove mint/redeem，包含实际使用的 `assetToken`；`StoveGatewayAsset.supported` 逐事件记录资产白名单，移除资产保留历史及统计。`cumulativeAssetVolume` 按 Gateway + 资产分别累计 raw 支付/收款，避免混合不同精度，不生成 AMM K 线或 COOK 费用。
 - `pendingHolderDividends`、`buybackBounds`、TWAP/slot0、执行时会计与负债、allowance 和交易报价必须实时读合约，不能由 Subgraph 代替。
 - 图标、简介、官网、社交链接不在合约事件中，应由独立的链下元数据服务维护。
+
+## CookQuickTradeRouter 数据源
+
+带快捷交易的 manifest 需要 Cook 部署报告和对应链的快捷 Router manifest。
+
+```bash
+npm run prepare:manifest -- --deployment /path/to/deployment.json --network chapel --quick-trade /path/to/quick-trade.json
+```
+
+匹配同一收据中真实 Router、Core 和 Gateway 的事件后写入 `QuickTrade`。原 `Swap` 保留 payer/recipient 并关联实际 trader，`StoveTrade` 保留 caller 并关联其快捷成交。成交量仍由原 Core 事件统计。缺少可信 Stove 费用证据时，`stoveFee` 为空。

@@ -154,6 +154,12 @@ test("renders optional Stove datasource and preserves legacy configurations", as
     const gateway = manifest.dataSources.find(({ name }) => name === "CookStoveGateway");
     assert.equal(gateway.source.address, fixture.stoveGateway);
     assert.equal(gateway.source.startBlock, fixture.stoveGatewayStartBlock);
+    const quick = manifest.dataSources.find(({ name }) => name === "CookQuickTradeRouter");
+    assert.equal(quick.source.address, fixture.quickTradeRouter);
+    assert.equal(quick.mapping.eventHandlers[0].receipt, true);
+    const core = manifest.dataSources.find(({ name }) => name === "CookCore");
+    assert.equal(core.context.quickTradeRouter.data, fixture.quickTradeRouter);
+    for (const key of Object.keys(fixture).filter(key => key.startsWith("quickTrade"))) delete fixture[key];
     delete fixture.stoveGateway;
     delete fixture.stoveGatewayStartBlock;
     await writeFile(config, JSON.stringify(fixture));
@@ -183,6 +189,46 @@ test("rejects an unverified or wrong-chain deployment report", () => {
   const invalidRecipients = deployment();
   invalidRecipients.verification.feeRecipientsVerified = false;
   assert.throws(() => fromDeployment(invalidRecipients, "bsc"), /feeRecipientsVerified/);
+});
+
+test("auto-imports the sibling QuickTrade manifest and rejects invalid evidence", async () => {
+  await withTemporaryManifest(async (directory, run) => {
+    const report = deployment();
+    report.contracts.cookSwapExecutor = { address: ADDRESS.poolManager, deployedAtBlock: 15 };
+    report.contracts.stoveGateway = { address: ADDRESS.registry, deployedAtBlock: 40,
+      router: ADDRESS.poolManager, owner: ADDRESS.factory, initialAssetToken: ADDRESS.core, initialAssetSupported: true };
+    report.verification.stoveGatewayBindingsMatched = true;
+    const source = join(directory, "deployment.json");
+    const sibling = join(directory, "quick-trade.json");
+    const output = join(directory, "auto.yaml");
+    await writeFile(source, JSON.stringify(report));
+    const quick = { schemaVersion: 1, status: "ready", chainId: 56, address: ADDRESS.factory, deployedAtBlock: 50,
+      core: ADDRESS.core, gateway: ADDRESS.registry, registry: ADDRESS.registry,
+      swapExecutor: ADDRESS.poolManager, stoveRouter: ADDRESS.poolManager, usdt: ADDRESS.core };
+    const args = ["--deployment", source, "--network", "bsc", "--output", output];
+    assert.equal((await run(args)).status, 0, "missing sibling preserves the existing Core-only behavior");
+    assert.ok(!parse(await readFile(output, "utf8")).dataSources.some(s => s.name === "CookQuickTradeRouter"));
+    await writeFile(sibling, JSON.stringify(quick));
+    let result = await run(args);
+    assert.equal(result.status, 0, result.stderr);
+    const manifest = parse(await readFile(output, "utf8"));
+    const added = manifest.dataSources.find(s => s.name === "CookQuickTradeRouter");
+    assert.equal(added.source.address, quick.address);
+    assert.equal(added.source.startBlock, 50);
+    assert.equal(manifest.dataSources.find(s => s.name === "CookCore").context.quickTradeRouter.data, quick.address);
+    for (const mutation of [{ status: "not_deployed" }, { chainId: 97 }, { core: ADDRESS.poolManager }]) {
+      await writeFile(sibling, JSON.stringify({ ...quick, ...mutation }));
+      result = await run(args);
+      assert.notEqual(result.status, 0, "existing invalid QuickTrade file must fail, not silently omit the source");
+      assert.match(result.stderr, /QuickTrade manifest/);
+    }
+    await writeFile(sibling, "{invalid");
+    assert.notEqual((await run(args)).status, 0);
+    const explicit = join(directory, "explicit.json");
+    await writeFile(explicit, JSON.stringify(quick));
+    result = await run([...args, "--quick-trade", explicit]);
+    assert.equal(result.status, 0, result.stderr);
+  });
 });
 
 test("requires a supported network for deployment reports", () => {

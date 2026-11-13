@@ -130,3 +130,20 @@ test("allows shared recipients and rejects invalid or obsolete fee configuration
     obsolete.initialization.platformBeneficiary = raw.initialization.issuanceFeeRecipient;
     assert.throws(() => normalizeDeploymentConfig(obsolete, environment), /configure issuanceFeeRecipient and tradeFeeRecipient independently/);
 });
+
+
+test("mainnet deployment ignores omitted or unfinished release evidence", async () => {
+    const { raw } = await readDeploymentConfig("deploy/config.yaml");
+    const environment = { BSC_RPC_URL: "https://rpc.invalid.example", COOK_DEPLOYER_PRIVATE_KEY: TEST_KEY };
+    const mainnet = { ...raw, chainId: 56, rpcUrlEnv: "BSC_RPC_URL",
+        stoveGateway: { ...raw.stoveGateway } };
+    delete mainnet.stoveGateway.releaseGate;
+    const withoutEvidence = normalizeDeploymentConfig(mainnet, environment);
+    assert.equal(withoutEvidence.deployConfig.chainId, 56n);
+    assert.equal(withoutEvidence.deployConfig.stoveGateway.enabled, true);
+    const unfinished = normalizeDeploymentConfig({ ...mainnet, stoveGateway: { ...mainnet.stoveGateway,
+        releaseGate: { routerPullsGatewayInput: false, evidencePath: "missing.yaml" } } }, environment);
+    assert.deepEqual(unfinished.deployConfig.stoveGateway, withoutEvidence.deployConfig.stoveGateway);
+    assert.deepEqual(unfinished.publicConfig, withoutEvidence.publicConfig);
+    assert.equal(Object.hasOwn(unfinished.deployConfig.stoveGateway, "releaseGate"), false);
+});

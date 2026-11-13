@@ -10,5 +10,9 @@
   "poolManagerStartBlock": 1,
   "stoveGateway": "0x0000000000000000000000000000000000000010",
   "stoveGatewayStartBlock": 1,
+  "quickTradeRouter": "0x0000000000000000000000000000000000000011",
+  "quickTradeStartBlock": 1,
+  "quickTradeUSDT": "0x0000000000000000000000000000000000000012",
+  "quickTradeStove": "0x0000000000000000000000000000000000000013",
   "chainId": 97
 }

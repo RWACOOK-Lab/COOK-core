@@ -70,9 +70,8 @@ contract GatewayHandler is Test {
         uint256 spend = bound(rawSpend, 1, 1e20);
         uint256 output = bound(rawOutput, 1, 1e20);
         uint256 refund = bound(rawRefund, 0, 1e20);
-        uint256 fee = bound(rawFee, 0, 1e19);
-        uint256 actualSpent = spend + (buy ? fee : 0);
-        uint256 budget = actualSpent + refund;
+        uint256 fee = bound(rawFee, 0, buy ? spend : 1e19);
+        uint256 budget = spend + refund;
         IStoveRouter.Quote memory q = IStoveRouter.Quote({
             quoteId: keccak256(abi.encode("invariant quote", ++nonce)),
             ticker: "AAPLs",
@@ -123,7 +122,7 @@ contract GatewayHandler is Test {
             assertTrue(ok, "valid unpaused trade succeeds");
             ++successfulTrades;
             (uint256 spent, uint256 received) = abi.decode(result, (uint256, uint256));
-            assertEq(spent, actualSpent);
+            assertEq(spent, spend);
             assertLe(spent, budget);
             assertEq(received, output);
             assertEq(input.balanceOf(user), inputBefore - spent);

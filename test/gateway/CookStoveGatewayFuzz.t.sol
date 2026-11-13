@@ -39,7 +39,7 @@ contract CookStoveGatewayFuzzTest is GatewayFixture {
         uint256 spend = bound(rawSpend, 1, 1e24);
         uint256 output = bound(rawOutput, 1, 1e24);
         uint256 refund = bound(rawRefund, 0, 1e24);
-        uint256 fee = bound(rawFee, 0, 1e23);
+        uint256 fee = bound(rawFee, 0, buy ? spend : 1e23);
         uint256 donation = bound(rawDonation, 0, 1e24);
         uint256 minimum = bound(rawMinimum, 1, output);
         asset.mint(address(gateway), donation);
@@ -48,8 +48,7 @@ contract CookStoveGatewayFuzzTest is GatewayFixture {
         IStoveRouter.Quote memory q =
             _quoteWithAsset(buy, secondStable ? assetSecond : asset, spend, output);
         q.feeAmount = fee;
-        uint256 actualSpend = spend + (buy ? fee : 0);
-        _success(alice, q, actualSpend + refund, minimum, actualSpend, output);
+        _success(alice, q, spend + refund, minimum, spend, output);
     }
 
     function testFuzzDecimalsAreNeverRescaled(

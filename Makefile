@@ -1,4 +1,4 @@
-.PHONY: toolchain deps verify-deps fmt lint build abi abi-check test official-fork-test official-fork-test-archive deploy-test deploy-core deploy-uni stove-assets stove-assets-unregister anvil-smoke fork-test stove-fork-test stove-fork-test-all ci
+.PHONY: toolchain deps verify-deps fmt lint build abi abi-check test official-fork-test official-fork-test-archive deploy-test deploy-core deploy-uni stove-assets stove-assets-unregister stove-verify anvil-smoke fork-test stove-fork-test stove-fork-test-all ci
 
 NPM_CACHE ?= /tmp/cook-core-npm-cache
 DEPLOY_CONFIG ?= deploy/config.yaml
@@ -6,8 +6,10 @@ UNI_DEPLOY_CONFIG ?= deploy/uniswap-v4.yaml
 STOVE_ASSETS_CONFIG ?= deploy/stove-assets.json
 STOVE_ASSETS_UNREGISTER_CONFIG ?= deploy/stove-assets-unregister.json
 STOVE_FORK_CONFIG ?= deploy/stove-fork.yaml
+STOVE_VERIFICATION_CONFIG ?= deploy/stove-verification.yaml
 STOVE_FIXTURE ?=
 STOVE_TICKER ?=
+QUICK_TRADE_CONFIG ?= deploy/quick-trade-testnet.yaml
 
 toolchain:
 	./tools/check-toolchain.sh
@@ -54,6 +56,22 @@ deploy-test:
 
 deploy-core:
 	@set -a; . ./.env; set +a; node script/deploy-core.mjs --config "$(DEPLOY_CONFIG)"
+
+.PHONY: deploy-quick-trade-plan quick-trade-fork quick-trade-plan deploy-quick-trade
+quick-trade-plan:
+	@set -a; . ./.env; set +a; node script/deploy-quick-trade-configured.mjs --config "$(QUICK_TRADE_CONFIG)"
+
+deploy-quick-trade:
+	@set -a; . ./.env; set +a; node script/deploy-quick-trade-configured.mjs --config "$(QUICK_TRADE_CONFIG)" --broadcast
+
+deploy-quick-trade-plan:
+	@set -a; . ./.env; set +a; node script/deploy-quick-trade.mjs $(ARGS)
+
+quick-trade-fork:
+	@set -a; . ./.env; set +a; node script/quick-trade-fork.mjs $(ARGS)
+
+stove-verify:
+	@set -a; . ./.env; set +a; node script/verify-stove.mjs --config "$(STOVE_VERIFICATION_CONFIG)"
 
 deploy-uni:
 	@set -a; . ./.env; set +a; node script/deploy-uni.mjs --config "$(UNI_DEPLOY_CONFIG)"

@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { ContractFactory, keccak256 } from "ethers";
+import { ContractFactory, Wallet, keccak256 } from "ethers";
 
 import { normalizeDeploymentConfig, readDeploymentConfig } from "../script/deploy-core.mjs";
 import { loadOrCreateState } from "./deploy-cook.mjs";
@@ -20,28 +20,28 @@ const GATEWAY_CONFIG = { enabled: true, router: ROUTER, initialAssetToken: ASSET
 const ENV = { BSC_TESTNET_RPC_URL: "https://example.invalid", COOK_DEPLOYER_PRIVATE_KEY: `0x${"11".repeat(32)}` };
 
 test("gateway is opt-in and validates every independent binding", () => {
-    assert.equal(normalizeStoveGateway(undefined, 97), null);
-    assert.equal(normalizeStoveGateway({ enabled: false }, 97), null);
-    assert.deepEqual(normalizeStoveGateway(GATEWAY_CONFIG, 97), GATEWAY_CONFIG);
-    assert.throws(() => normalizeStoveGateway({ enabled: "false" }, 97), /must be a boolean/);
+    assert.equal(normalizeStoveGateway(undefined), null);
+    assert.equal(normalizeStoveGateway({ enabled: false }), null);
+    assert.deepEqual(normalizeStoveGateway(GATEWAY_CONFIG), GATEWAY_CONFIG);
+    assert.throws(() => normalizeStoveGateway({ enabled: "false" }), /must be a boolean/);
     for (const field of ["router", "initialAssetToken", "owner"]) {
-        assert.throws(() => normalizeStoveGateway({ ...GATEWAY_CONFIG, [field]: undefined }, 97), /must be an EVM address/);
-        assert.throws(() => normalizeStoveGateway({ ...GATEWAY_CONFIG, [field]: `0x${"0".repeat(40)}` }, 97), /cannot be zero/);
+        assert.throws(() => normalizeStoveGateway({ ...GATEWAY_CONFIG, [field]: undefined }), /must be an EVM address/);
+        assert.throws(() => normalizeStoveGateway({ ...GATEWAY_CONFIG, [field]: `0x${"0".repeat(40)}` }), /cannot be zero/);
     }
-    assert.throws(() => normalizeStoveGateway({ ...GATEWAY_CONFIG, initialAssetToken: ROUTER }, 97), /must differ/);
+    assert.throws(() => normalizeStoveGateway({ ...GATEWAY_CONFIG, initialAssetToken: ROUTER }), /must differ/);
     for (const legacy of [{ assetToken: ASSET }, { assetTokens: [ASSET, SECOND_ASSET] }]) {
-        assert.throws(() => normalizeStoveGateway({ ...GATEWAY_CONFIG, ...legacy }, 97), /initialAssetToken/);
+        assert.throws(() => normalizeStoveGateway({ ...GATEWAY_CONFIG, ...legacy }), /initialAssetToken/);
     }
 });
 
 test("optional second asset has its own validated identity and preserves the legacy shape when omitted", () => {
     const config = { ...GATEWAY_CONFIG, additionalAssetToken: SECOND_ASSET };
-    assert.deepEqual(normalizeStoveGateway(config, 97), config);
+    assert.deepEqual(normalizeStoveGateway(config), config);
     assert.deepEqual(stoveGatewayIdentity(config), { stoveGateway: config });
     assert.deepEqual(stoveGatewayIdentity(GATEWAY_CONFIG), { stoveGateway: GATEWAY_CONFIG });
-    assert.deepEqual(normalizeStoveGateway({ ...GATEWAY_CONFIG, additionalAssetToken: null }, 97), GATEWAY_CONFIG);
+    assert.deepEqual(normalizeStoveGateway({ ...GATEWAY_CONFIG, additionalAssetToken: null }), GATEWAY_CONFIG);
     for (const additionalAssetToken of ["invalid", `0x${"0".repeat(40)}`, ASSET, ROUTER]) {
-        assert.throws(() => normalizeStoveGateway({ ...GATEWAY_CONFIG, additionalAssetToken }, 97), /additionalAssetToken|differ|zero/);
+        assert.throws(() => normalizeStoveGateway({ ...GATEWAY_CONFIG, additionalAssetToken }), /additionalAssetToken|differ|zero/);
     }
 });
 
@@ -120,7 +120,7 @@ test("mainnet evidence binds the additional asset address and runtime hash", asy
     try {
         const releaseGate = { ...Object.fromEntries(STOVE_RELEASE_CHECKS.map(key => [key, true])),
             evidencePath: path.join(directory, "evidence.json") };
-        const config = normalizeStoveGateway({ ...GATEWAY_CONFIG, additionalAssetToken: SECOND_ASSET, releaseGate }, 56);
+        const config = { ...GATEWAY_CONFIG, additionalAssetToken: SECOND_ASSET, releaseGate };
         const hashes = { routerCodeHash: keccak256("0x6000"), initialAssetTokenCodeHash: keccak256("0x6001"),
             additionalAssetTokenCodeHash: keccak256("0x6002") };
         const expected = { gateway: GATEWAY, deployer: OWNER, nonce: 42 };
@@ -164,10 +164,7 @@ test("BSC production retains all original release checks and exact deployment ev
     try {
         const releaseGate = Object.fromEntries(STOVE_RELEASE_CHECKS.map((key) => [key, true]));
         releaseGate.evidencePath = path.join(directory, "evidence.yaml");
-        for (const key of STOVE_RELEASE_CHECKS) {
-            assert.throws(() => normalizeStoveGateway({ ...GATEWAY_CONFIG, releaseGate: { ...releaseGate, [key]: false } }, 56), new RegExp(key));
-        }
-        const config = normalizeStoveGateway({ ...GATEWAY_CONFIG, releaseGate }, 56);
+        const config = { ...GATEWAY_CONFIG, releaseGate };
         const hashes = { routerCodeHash: keccak256("0x6000"), initialAssetTokenCodeHash: keccak256("0x6001") };
         const expected = { gateway: GATEWAY, deployer: OWNER, nonce: 42 };
         const evidence = {
@@ -177,6 +174,20 @@ test("BSC production retains all original release checks and exact deployment ev
         };
         await writeFile(releaseGate.evidencePath, JSON.stringify(evidence));
         await validateStoveEvidence(config, 56n, hashes, expected);
+        for (const key of STOVE_RELEASE_CHECKS) {
+            await assert.rejects(() => validateStoveEvidence({ ...config,
+                releaseGate: { ...releaseGate, [key]: false } }, 56n, hashes, expected), new RegExp(key));
+        }
+        for (const evidencePath of [undefined, "", "   "]) {
+            await assert.rejects(() => validateStoveEvidence({ ...config,
+                releaseGate: { ...releaseGate, evidencePath } }, 56n, hashes, expected), /requires evidencePath/);
+        }
+        await assert.rejects(() => validateStoveEvidence(config, 56n, hashes), /deployment nonce/);
+        for (const nonce of [undefined, null, -1, 0.1, Number.MAX_SAFE_INTEGER + 1, "42"]) {
+            await assert.rejects(() => validateStoveEvidence(config, 56n, hashes, { ...expected, nonce }), /deployment nonce/);
+        }
+        await writeFile(releaseGate.evidencePath, JSON.stringify({ ...evidence, deploymentNonce: 0 }));
+        await validateStoveEvidence(config, 56n, hashes, { ...expected, nonce: 0 });
         for (const [key, value] of Object.entries({ chainId: 97, gateway: ROUTER, deployer: ASSET, deploymentNonce: 43, router: ASSET,
             initialAssetToken: SECOND_ASSET, routerCodeHash: hashes.initialAssetTokenCodeHash,
             initialAssetTokenCodeHash: hashes.routerCodeHash, verifiedAt: "invalid", checks: {} })) {
@@ -188,4 +199,34 @@ test("BSC production retains all original release checks and exact deployment ev
             await assert.rejects(() => validateStoveEvidence(config, 56n, hashes, expected), /initialAssetToken/);
         }
     } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+
+test("mainnet Gateway broadcasts without release evidence and still checks nonce before broadcast", async (t) => {
+    const artifact = { abi: ["constructor(address,address,address)"], bytecode: { object: "0x6000" } };
+    t.mock.method(Wallet.prototype, "populateTransaction", async transaction => ({
+        ...transaction, chainId: 56n, type: 0, gasLimit: 100000n, gasPrice: 1n, value: 0n
+    }));
+    for (const nonceChanges of [false, true]) {
+        let nonceReads = 0;
+        let codeReads = 0;
+        let broadcasts = 0;
+        const context = {
+            config: { privateKey: ENV.COOK_DEPLOYER_PRIVATE_KEY, chainId: 56n,
+                stoveGateway: GATEWAY_CONFIG, confirmations: 2 },
+            state: { contracts: {}, transactions: [] },
+            provider: {
+                getTransactionCount: async () => ++nonceReads === 3 && nonceChanges ? 1 : 0,
+                getCode: async () => { codeReads += 1; return "0x6000"; },
+                broadcastTransaction: async () => { broadcasts += 1; },
+                waitForTransaction: async () => null
+            }
+        };
+        await assert.rejects(() => ensureStoveGateway(context, artifact, async () => {}),
+            nonceChanges ? /deployment nonce changed/ : /Stove deployment not confirmed/);
+        assert.equal(nonceReads, 3, "Nonce is checked before signing and broadcasting");
+        assert.equal(codeReads, 4, "Router and asset code are checked before signing and broadcasting");
+        assert.equal(broadcasts, nonceChanges ? 0 : 1);
+        assert.equal(Boolean(context.state.contracts.stoveGateway), !nonceChanges);
+    }
 });

@@ -34,16 +34,6 @@ stoveGateway:
   # Gateway permission does not change which settlement assets Stove quotes.
   additionalAssetToken: "0x4f891b3d31425fd9993789f0ce0577c3e953d099"
   owner: "0x502fd2374142d93f3d3039575548719f63b2998e"
-  # Required on chain ID 56. Evidence paths are relative to this YAML file.
-  releaseGate:
-    routerPullsGatewayInput: false
-    userReceivesBothDirections: false
-    noSecondFeeAsset: false
-    stableAssetAndAccountingVerified: false
-    routerImplementationReviewed: false
-    realQuoteReplayAndRollbackTested: false
-    productionAccessApproved: false
-    evidencePath: ""
 
 # Local-only end-to-end rehearsal used by make fork-test. Deployment settings
 # above stay identical; only RPC, confirmations and output are isolated locally.

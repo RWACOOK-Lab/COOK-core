@@ -158,8 +158,8 @@ contract MockStoveRouter is IStoveRouter {
         lastRecipient = recipient;
         address input = q.isBuy ? q.assetToken : q.stockToken;
         address out = q.isBuy ? q.stockToken : q.assetToken;
-        // Test-specific fee rule: buy fee is extra input; redemption's amountOut is net output.
-        uint256 spent = overrideSpend ? spend : q.amountInUsed + (q.isBuy ? q.feeAmount : 0);
+        // Buy amountInUsed includes the fee. Redemption pays the signed net output.
+        uint256 spent = overrideSpend ? spend : q.amountInUsed;
         amountOut = overrideOutput ? output : q.amountOut;
         IERC20(input).safeTransferFrom(msg.sender, address(this), spent);
         MockERC20(out).mint(deliverToGateway ? msg.sender : recipient, amountOut);

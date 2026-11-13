@@ -1,0 +1,37 @@
+# One-chain COOK core deployment configuration.
+# To deploy another chain, edit or copy this file and replace every network,
+# V4 and initialization value. RPC URL and private key stay in .env.
+schemaVersion: 2
+chainId: 56
+rpcUrlEnv: BSC_RPC_URL
+deployerPrivateKeyEnv: COOK_DEPLOYER_PRIVATE_KEY
+confirmations: 2
+rpcTimeoutMs: 30000
+output: deployments/bsc-mainnet/deployment.json
+
+v4:
+  poolManager: "0x28e2Ea090877bF75740558f6BFB36A5ffeE9e9dF"
+  poolManagerRuntimeHash: "0x48752321ee7abf0d2a17c30679df9a1ddd14dc75d28b26e2509b76396145a005"
+
+initialization:
+  # Each current recipient may immediately transfer its own fee-receiving role.
+  issuanceFeeRecipient: "0x96d66965c806a7d5bBE6D3b88Ae21a8C4092ff03"
+  tradeFeeRecipient: "0xA0a1ADf7A497643Ab02cd5270a12CE29032d2Bf0"
+
+  # Native-token fee charged once per market creation, expressed in whole
+  # native-token units (BNB on BSC), not raw wei.
+  nativeIssuanceFee: "0.01"
+
+# Independent Stove mint/redeem gateway, enabled for this BSC Mainnet deployment.
+# make deploy-core deploys it with COOK; omitted/false is a core-only deployment.
+# It is not automatically registered as a COOK paired asset.
+stoveGateway:
+  enabled: true
+  router: "0x3ad52C80582A5af5A2A36D570Bcb2D751329b699"
+  # Constructor allowlist entry: Stove's default settlement asset on this chain.
+  initialAssetToken: "0x55d398326f99059fF775485246999027B3197955"
+  # Optional second allowlist entry, enabled after deployment (BSC Mainnet USDC).
+  # Gateway permission does not change which settlement assets Stove quotes.
+  additionalAssetToken: "0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d"
+  owner: "0x502fd2374142d93f3d3039575548719f63b2998e"
+  # Production acceptance is configured separately in stove-verification.yaml.

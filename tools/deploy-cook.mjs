@@ -25,7 +25,7 @@ import { createRpcProvider, normalizeRpcTimeout } from "./rpc-provider.mjs";
 import { deploymentErrorSummary } from "./deployment-error.mjs";
 import {
     ensureStoveGateway, normalizeStoveGateway, preflightStoveGateway,
-    stoveGatewayIdentity, validateStoveEvidence
+    stoveGatewayIdentity
 } from "./stove-gateway.mjs";
 
 const EXPECTED_HOOK_FLAGS = 0x2fccn;
@@ -149,7 +149,7 @@ export function normalizeConfig(raw, environment = process.env) {
         deployTestAssets,
         deployAssetRegistry,
         assetRegistry,
-        stoveGateway: normalizeStoveGateway(raw.stoveGateway, raw.chainId),
+        stoveGateway: normalizeStoveGateway(raw.stoveGateway),
         nativeIssuanceFee,
         issuanceFeeRecipient: address(raw.issuanceFeeRecipient, "issuanceFeeRecipient"),
         tradeFeeRecipient: address(raw.tradeFeeRecipient, "tradeFeeRecipient"),
@@ -758,10 +758,7 @@ export async function deployCook(config, { build = true, provider: providedProvi
     const provider = providedProvider ?? createRpcProvider(config, { cacheTimeout: -1 });
     try {
         await preflightNetwork(config, provider);
-        const stoveHashes = await preflightStoveGateway(config.stoveGateway, provider);
-        if (config.stoveGateway) {
-            await validateStoveEvidence(config.stoveGateway, config.chainId, stoveHashes);
-        }
+        await preflightStoveGateway(config.stoveGateway, provider);
         const baseWallet = new Wallet(config.privateKey, provider);
         const wallet = new NonceManager(baseWallet);
         const { outputPath, state } = await loadOrCreateState(config, baseWallet.address);

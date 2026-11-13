@@ -76,6 +76,7 @@ type StoveTrade @entity(immutable: true) {
   assetToken: Bytes!
   quoteId: Bytes!
   caller: Bytes!
+  quickTrade: QuickTrade
   stockToken: Bytes!
   isBuy: Boolean!
   inputToken: Bytes!
@@ -86,6 +87,31 @@ type StoveTrade @entity(immutable: true) {
   "Actual Router fee in settlement-token raw units; absent when receipt evidence cannot be uniquely matched."
   feeAmount: BigInt
   feeToken: Bytes
+  transactionHash: Bytes!
+  logIndex: BigInt!
+  blockNumber: BigInt!
+  timestamp: BigInt!
+}
+
+type QuickTrade @entity(immutable: true) {
+  id: Bytes!
+  router: Bytes!
+  operationKey: Bytes!
+  quoteId: Bytes!
+  wallet: Bytes!
+  market: Market!
+  stock: Bytes!
+  isBuy: Boolean!
+  amountIn: BigInt!
+  amountOut: BigInt!
+  inputRefund: BigInt!
+  stockReceived: BigInt!
+  stockRedeemed: BigInt!
+  stockRefunded: BigInt!
+  cookFee: BigInt!
+  stoveFee: BigInt
+  coreLogIndex: BigInt!
+  gatewayLogIndex: BigInt!
   transactionHash: Bytes!
   logIndex: BigInt!
   blockNumber: BigInt!
@@ -262,6 +288,8 @@ type Swap @entity(immutable: true) {
   pairedAsset: Asset!
   payer: Bytes!
   recipient: Bytes!
+  trader: Bytes
+  quickTrade: QuickTrade
   buyMeme: Boolean!
   amountIn: BigInt!
   amountOut: BigInt!

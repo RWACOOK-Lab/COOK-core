@@ -15,15 +15,21 @@ function topic(address: Address): Bytes {
 }
 
 // Exact StoveRouter event ABI shape; reconstructed logs, not a historical receipt replay.
-function routerLog(event: TradeExecuted, isBuy: boolean, fee: string = "3"): ethereum.Log {
-  const signature = isBuy
+function routerLog(event: TradeExecuted, isBuy: boolean, fee: string = "3", extended: boolean = false): ethereum.Log {
+  const signature = extended
+    ? "0x14ff04ecaa0a171ca6bd90ff8c0f85c2e5bb90d2093565b7cdd20871fe79ca20"
+    : isBuy
     ? "0x26a68bfaca32c249ce4285d42e67981843d6bb3a1d2aa7043e32f7ab44be5d50"
     : "0x90f41575cc0b4dc1bee0c86316ebfe25823adb874970471bd19181d518ec626a";
   const stock = event.params.isBuy ? event.params.amountOutReceived : event.params.amountInSpent;
-  const data = ethereum.encode(ethereum.Value.fromTuple(changetype<ethereum.Tuple>([
+  const fields = [
     ethereum.Value.fromString("TSLAs"), uint(0), ethereum.Value.fromUnsignedBigInt(stock),
-    uint(100), ethereum.Value.fromUnsignedBigInt(BigInt.fromString(fee)), uint(2000000000)
-  ])))!;
+    ethereum.Value.fromUnsignedBigInt(isBuy ? event.params.amountInSpent : event.params.amountOutReceived),
+    ethereum.Value.fromUnsignedBigInt(BigInt.fromString(fee)), uint(2000000000)
+  ];
+  if (extended) fields.push(uint(0));
+  const encoded = ethereum.encode(ethereum.Value.fromTuple(changetype<ethereum.Tuple>(fields)))!;
+  const data = Bytes.fromUint8Array(encoded.slice(32));
   return new ethereum.Log(EXECUTOR, [Bytes.fromHexString(signature), event.params.quoteId, topic(GATEWAY), topic(USER)],
     data, event.block.hash, Bytes.fromI32(event.block.number.toI32()), event.transaction.hash,
     event.transaction.index, event.logIndex.minus(BigInt.fromI32(1)), event.transactionLogIndex, "mined", new Wrapped(false));
@@ -278,6 +284,21 @@ describe("Stove gateway indexing", () => {
     assert.entityCount("Protocol", 0);
     assert.entityCount("Asset", 0);
     assert.entityCount("Market", 0);
+  });
+
+  test("reads the fee from the extended QA buy event", () => {
+    const buy = trade(true, 2, ASSET, "2999999999999999655", TOKEN, "2090696401015481");
+    receiptLogs(buy, [routerLog(buy, true, "2031093279839518484", true)]);
+    handleStoveTradeExecuted(buy);
+    assert.fieldEquals("StoveTrade", eventId(buy).toHexString(), "feeAmount", "2031093279839518484");
+  });
+
+  test("keeps fees unknown when an extended QA buy reports another debit", () => {
+    const buy = trade(true, 2, ASSET, "3000000000000000000", TOKEN, "2090696401015481");
+    const other = trade(true, 2, ASSET, "2999999999999999655", TOKEN, "2090696401015481");
+    receiptLogs(buy, [routerLog(other, true, "2031093279839518484", true)]);
+    handleStoveTradeExecuted(buy);
+    assertUnknownFee(buy);
   });
 
   test("tracks deployment ownership, rotations and pause events independently", () => {

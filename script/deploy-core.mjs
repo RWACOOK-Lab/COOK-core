@@ -192,12 +192,6 @@ function contractRecord(result, key, label) {
 export async function deployConfiguredNetwork({ configPath, build = true }) {
     const { raw } = await readDeploymentConfig(configPath);
     const selected = normalizeDeploymentConfig(raw);
-    if (selected.deployConfig.stoveGateway?.releaseGate) {
-        selected.deployConfig.stoveGateway.releaseGate.evidencePath = path.resolve(
-            path.dirname(path.resolve(REPOSITORY_ROOT, configPath)),
-            selected.deployConfig.stoveGateway.releaseGate.evidencePath
-        );
-    }
     const provider = createRpcProvider(selected.deployConfig, {
         cacheTimeout: -1
     });

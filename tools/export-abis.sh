@@ -19,6 +19,9 @@ export_abi src/interfaces/IStoveRouter.sol:IStoveRouter \
     "${COOK_ABI_ROOT}/abi/IStoveRouter.json"
 export_abi src/CookStoveGateway.sol:CookStoveGateway \
     "${COOK_ABI_ROOT}/abi/CookStoveGateway.json"
+export_abi src/CookQuickTradeRouter.sol:CookQuickTradeRouter \
+    "${COOK_ABI_ROOT}/abi/CookQuickTradeRouter.json"
+cp "${COOK_ABI_ROOT}/abi/CookQuickTradeRouter.json" "${COOK_ABI_ROOT}/subgraph/abis/CookQuickTradeRouter.json"
 
 for COOK_ABI_NAME in CookFactory CookCore CookToken CookAssetRegistry CookStoveGateway; do
     export_abi "src/${COOK_ABI_NAME}.sol:${COOK_ABI_NAME}" \

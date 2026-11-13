@@ -123,6 +123,33 @@ COOK_DEPLOYER_PRIVATE_KEY=...
 JSON 不保存 API URL、RPC URL 或私钥，只保存环境变量名。主网需要同步调整 URL、chain ID、
 RPC 变量名和 Registry 地址，不能仅替换查询 URL。
 
+### BSC 主网
+
+主网使用独立的 `deploy/stove-assets-bsc-mainnet.json`，不复用测试网资产清单。当前 Registry
+`0xf28c50637b5EBe2F8Da5b5a4495f48AB339A6184` 来自已完成的
+`deployments/bsc-mainnet/deployment.json`（chain ID 56）。重新部署 Core 后须更新该地址。
+
+在 `.env` 增加以下变量，保留已有 `BSC_RPC_URL` 和当前 Registry admin 的私钥：
+
+```dotenv
+STOVE_MAINNET_TOKENS_API_URL="https://proto.stove.finance/api/v1/chains/56/tokens?token_type=share"
+```
+
+生产域名见 [Stove Public API](https://docs.proto.stove.finance/developer/public/overview.html)，
+[股票列表接口](https://docs.proto.stove.finance/developer/public/chain-tokens.html)是无需 API Key/Secret
+的公开接口。不带分页参数时返回完整列表；注册只使用链上精度复核通过的 18 位 ShareToken。
+
+在项目根目录执行（会广播主网注册交易并消耗 BNB）：
+
+```bash
+make stove-assets STOVE_ASSETS_CONFIG=deploy/stove-assets-bsc-mainnet.json
+```
+
+新配置从 `assets: []` 开始，脚本在预检后自动追加正式资产，再分批注册并回读验证。后续保留该
+累计列表，重跑会跳过已登记资产，不会自动移除旧资产。该操作只维护 Cook Registry，与 Gateway
+结算币白名单及 Stove caller 准入分开。若 admin 已转交其他 EOA，更新 `adminPrivateKeyEnv`；
+多签 admin 需要通过多签发起 `registerAssets`，不能使用旧部署钱包代签。
+
 ## 5. 自动注册与人工移除
 
 执行：

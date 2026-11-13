@@ -70,9 +70,10 @@ export function quoteToTrade(payload, { config, caller, isBuy, assetToken }) {
     }
     quote.stockToken = getAddress(quote.stockToken);
     quote.assetToken = getAddress(quote.assetToken);
-    // stocktoken_in buys sign a stock quantity in amountIn; amountInUsed is the full asset debit, including its fee.
+    // Fixed-share buys sign shares in amountIn. Fixed-settlement buys sign
+    // the full stablecoin cap, including the fee, on this QA chain.
     const maxAmountIn = isBuy && quote.amountType === "stocktoken_in"
-        ? BigInt(quote.amountInUsed) : BigInt(quote.amountIn) + (isBuy ? BigInt(quote.feeAmount) : 0n);
+        ? BigInt(quote.amountInUsed) : BigInt(quote.amountIn);
     const bps = config.quoteApi.slippageBps;
     if (!Number.isInteger(bps) || bps < 0 || bps >= 10000) throw new StoveQuoteError("quoteApi.slippageBps must be in [0, 10000)");
     const minimum = BigInt(quote.amountOut) * BigInt(10000 - bps) / 10000n;
@@ -89,7 +90,7 @@ export function quoteToTrade(payload, { config, caller, isBuy, assetToken }) {
             throw new StoveQuoteError("Stove required approvals do not match the Gateway single-input budget");
         }
     }
-    return { caller, quote, signature: payload.data.signature,
+    return { caller, quote, signature: payload.data.signature, requiredApprovalAmount: String(approvals[0].amount),
         maxAmountIn: maxAmountIn.toString(), minAmountOut: (minimum > 0n ? minimum : 1n).toString() };
 }
 
@@ -177,4 +178,10 @@ export async function createStoveBuyTrade({ config, caller, stockAmount, assetTo
     // Keep every signed field intact; only the Gateway's independent output guard changes.
     trade.minAmountOut = stockAmount.toString();
     return { trade, ...source };
+}
+
+export async function requestStoveForkQuote({ config, caller, isBuy, amount, env = process.env, request = fetch }) {
+    const { trades } = await requestStoveTrades({ config, caller, env, request, requireAuthentication: true,
+        requests: [{ isBuy, amount, amountType: isBuy ? "stablecoin" : undefined }] });
+    return trades[0];
 }

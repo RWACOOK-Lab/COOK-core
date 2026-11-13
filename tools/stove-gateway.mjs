@@ -15,7 +15,7 @@ function address(value, label) {
     return result;
 }
 
-export function normalizeStoveGateway(raw, chainId) {
+export function normalizeStoveGateway(raw) {
     if (raw === undefined || raw === null) return null;
     if (typeof raw !== "object" || Array.isArray(raw) || typeof raw.enabled !== "boolean") {
         throw new Error("stoveGateway.enabled must be a boolean");
@@ -36,15 +36,6 @@ export function normalizeStoveGateway(raw, chainId) {
         if ([result.router, result.initialAssetToken].includes(result.additionalAssetToken)) {
             throw new Error("Stove additionalAssetToken must differ from router and initialAssetToken");
         }
-    }
-    if (BigInt(chainId) === 56n) {
-        for (const key of STOVE_RELEASE_CHECKS) {
-            if (raw.releaseGate?.[key] !== true) throw new Error(`Stove production release gate is unverified: ${key}`);
-        }
-        if (typeof raw.releaseGate.evidencePath !== "string" || !raw.releaseGate.evidencePath.trim()) {
-            throw new Error("Stove production release gate requires evidencePath");
-        }
-        result.releaseGate = { ...raw.releaseGate };
     }
     return result;
 }
@@ -76,6 +67,14 @@ export async function validateStoveEvidence(config, chainId, codeHashes, expecte
     for (const key of STOVE_RELEASE_CHECKS) {
         if (config.releaseGate?.[key] !== true) throw new Error(`Stove production release gate is unverified: ${key}`);
     }
+    if (typeof config.releaseGate.evidencePath !== "string" || !config.releaseGate.evidencePath.trim()) {
+        throw new Error("Stove production release gate requires evidencePath");
+    }
+    if (!Number.isSafeInteger(expected?.nonce) || expected.nonce < 0) {
+        throw new Error("Stove evidence requires a non-negative safe deployment nonce");
+    }
+    const gateway = address(expected.gateway, "expected.gateway");
+    const deployer = address(expected.deployer, "expected.deployer");
     let evidence;
     try { evidence = parseYaml(await readFile(config.releaseGate.evidencePath, "utf8")); }
     catch { throw new Error("Cannot read Stove production evidence YAML"); }
@@ -83,11 +82,11 @@ export async function validateStoveEvidence(config, chainId, codeHashes, expecte
     for (const [key, value] of Object.entries({
         router: config.router, initialAssetToken: config.initialAssetToken,
         ...(config.additionalAssetToken ? { additionalAssetToken: config.additionalAssetToken } : {}),
-        ...(expected ? { gateway: expected.gateway, deployer: expected.deployer } : {})
+        gateway, deployer
     })) {
         if (address(evidence[key], `evidence.${key}`) !== value) throw new Error(`Stove evidence ${key} mismatch`);
     }
-    if (expected && evidence.deploymentNonce !== expected.nonce) throw new Error("Stove evidence deploymentNonce mismatch");
+    if (evidence.deploymentNonce !== expected.nonce) throw new Error("Stove evidence deploymentNonce mismatch");
     if (config.additionalAssetToken && !/^0x[0-9a-fA-F]{64}$/.test(codeHashes.additionalAssetTokenCodeHash ?? "")) {
         throw new Error("Stove additionalAssetToken requires explicit code hash evidence");
     }
@@ -155,10 +154,7 @@ export async function ensureStoveGateway(context, artifact, save) {
         const nonce = await provider.getTransactionCount(wallet.address, "pending");
         const predicted = getCreateAddress({ from: wallet.address, nonce });
         const check = async () => {
-            const hashes = await preflightStoveGateway(gatewayConfig, provider);
-            await validateStoveEvidence(gatewayConfig, config.chainId, hashes, {
-                gateway: predicted, deployer: wallet.address, nonce
-            });
+            await preflightStoveGateway(gatewayConfig, provider);
             if (await provider.getTransactionCount(wallet.address, "pending") !== nonce) {
                 throw new Error("Stove deployment nonce changed; redo preflight before broadcasting");
             }

@@ -39,7 +39,8 @@ test("quote conversion preserves exact signed amounts and gives a nonzero whole-
     const trade = quoteToTrade(payload(), { config, caller, isBuy: true, assetToken });
     assert.equal(trade.quote.amountIn, "1000000000000000000000");
     assert.equal(trade.quote.amountType, "stablecoin_in");
-    assert.equal(trade.maxAmountIn, "1002000000000000000000");
+    assert.equal(trade.maxAmountIn, "1000000000000000000000");
+    assert.equal(trade.requiredApprovalAmount, trade.quote.amountInUsed);
     assert.equal(trade.minAmountOut, "1");
     const sell = quoteToTrade(payload(false), { config, caller, isBuy: false, assetToken });
     assert.equal(sell.maxAmountIn, sell.quote.amountIn);

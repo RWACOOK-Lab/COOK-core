@@ -1,0 +1,13 @@
+# Deployment and production acceptance are separate operations.
+# Both paths below are relative to this verification YAML.
+schemaVersion: 1
+deploymentConfig: bsc-mainnet.yaml
+releaseGate:
+  routerPullsGatewayInput: false
+  userReceivesBothDirections: false
+  noSecondFeeAsset: false
+  stableAssetAndAccountingVerified: false
+  routerImplementationReviewed: false
+  realQuoteReplayAndRollbackTested: false
+  productionAccessApproved: false
+  evidencePath: evidence/bsc-stove-gateway.yaml

@@ -123,7 +123,7 @@ export function fromDeployment(report, networkOverride) {
 }
 
 async function main() {
-  const { values: { config: configPath, deployment: deploymentPath, network, output } } = parseArgs({
+  const { values: { config: configPath, deployment: deploymentPath, network, output, "quick-trade": quickTradePath } } = parseArgs({
     args: process.argv.length === 2
       ? ["--deployment", resolve(ROOT, "../deployments/core/deployment.json"), "--network", "chapel"]
       : process.argv.slice(2),
@@ -131,6 +131,7 @@ async function main() {
       config: { type: "string" },
       deployment: { type: "string" },
       network: { type: "string" },
+      "quick-trade": { type: "string" },
       output: { type: "string" }
     }
   });
@@ -167,11 +168,52 @@ async function main() {
     assertAddress(config.stoveGateway, "stoveGateway");
     assertBlock(config.stoveGatewayStartBlock, "stoveGatewayStartBlock");
   }
+  let quickPath = quickTradePath;
+  let quick;
+  if (quickPath === undefined && deploymentPath) {
+    quickPath = resolve(dirname(sourcePath), "quick-trade.json");
+    try { quick = JSON.parse(await readFile(quickPath, "utf8")); }
+    catch (error) {
+      if (error.code !== "ENOENT") throw error;
+      quickPath = undefined;
+    }
+  }
+  if (quickPath !== undefined) {
+    if (!deploymentPath) throw new Error("--quick-trade requires --deployment");
+    if (quick === undefined) quick = JSON.parse(await readFile(quickPath, "utf8"));
+    if (quick.schemaVersion !== 1 || quick.status !== "ready" || quick.chainId !== raw.chainId) {
+      throw new Error("QuickTrade manifest is not ready for this chain");
+    }
+    const bindings = { core: config.core, gateway: config.stoveGateway, registry: config.assetRegistry,
+      swapExecutor: raw.contracts.cookSwapExecutor?.address, stoveRouter: raw.contracts.stoveGateway?.router,
+      usdt: raw.contracts.stoveGateway?.initialAssetToken };
+    for (const [key, expected] of Object.entries(bindings)) {
+      if (assertAddress(quick[key], key).toLowerCase() !== expected?.toLowerCase()) {
+        throw new Error(`QuickTrade manifest binding mismatch: ${key}`);
+      }
+    }
+    Object.assign(config, { quickTradeRouter: quick.address, quickTradeStartBlock: quick.deployedAtBlock,
+      quickTradeUSDT: quick.usdt, quickTradeStove: quick.stoveRouter });
+  }
+  const hasQuick = ["quickTradeRouter", "quickTradeStartBlock", "quickTradeUSDT", "quickTradeStove"].some((key) => config[key] !== undefined);
+  if (hasQuick) {
+    if (!hasStoveGateway) throw new Error("QuickTrade indexing requires a Stove Gateway");
+    for (const key of ["quickTradeRouter", "quickTradeUSDT", "quickTradeStove"]) assertAddress(config[key], key);
+    assertBlock(config.quickTradeStartBlock, "quickTradeStartBlock");
+    if (config.quickTradeStartBlock < Math.max(config.stoveGatewayStartBlock, config.coreStartBlock)) {
+      throw new Error("QuickTrade must start after its dependencies");
+    }
+  }
 
   let template = await readFile(resolve(ROOT, "subgraph.template.yaml"), "utf8");
   template = template.replace(/  # BEGIN STOVE_GATEWAY\n([\s\S]*?)  # END STOVE_GATEWAY\n/, (_, source) =>
     hasStoveGateway ? source : ""
   );
+  for (const section of ["QUICK_CORE_CONTEXT", "QUICK_CORE_RECEIPT", "QUICK_GATEWAY_CONTEXT", "QUICK_TRADE"]) {
+    template = template.replace(new RegExp(`^ +# BEGIN ${section}\\n([\\s\\S]*?)^ +# END ${section}\\n`, "m"), (_, source) =>
+      hasQuick ? source : ""
+    );
+  }
   for (const [key, value] of Object.entries(config)) {
     template = template.replaceAll(`{{${key}}}`, String(value));
   }

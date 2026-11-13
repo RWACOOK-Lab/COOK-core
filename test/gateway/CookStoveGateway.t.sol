@@ -121,6 +121,7 @@ contract CookStoveGatewayTest is GatewayFixture {
     function testMintAdditionalInputFeeUsesActualDebit() public {
         IStoveRouter.Quote memory q = _quote(true, 100e18, 2e18);
         q.feeAmount = 3e18;
+        router.configureSettlement(true, 103e18, false, 0);
         _success(alice, q, 110e18, 2e18, 103e18, 2e18);
     }
 
@@ -436,15 +437,10 @@ contract CookStoveGatewayTest is GatewayFixture {
         _failWith(q, _sign(q), 1, 1, CookStoveGateway.InvalidAmount.selector);
     }
 
-    function testBudgetFeeOverflowFailsAtomically() public {
-        IStoveRouter.Quote memory q = _quote(true, 1, 1);
-        q.feeAmount = type(uint256).max;
-        _fail(q, _sign(q), 2, 1);
-    }
-
-    function testBudgetInsufficientForRouterFee() public {
+    function testBudgetCannotFundAdditionalRouterDebit() public {
         IStoveRouter.Quote memory q = _quote(true, 100, 1);
         q.feeAmount = 1;
+        router.configureSettlement(true, 101, false, 0);
         _fail(q, _sign(q), 100, 1);
     }
 

@@ -14,7 +14,8 @@ COOK Smart Contract
 - [YAML 核心部署器](docs/deployment/generic-js-deployer.md)：通过 `deploy/config.yaml` 部署生产 Registry、必需库和 Executor/Core/Factory，可选在同一次流程末尾部署独立 Stove Gateway，输出精简且不含交易记录的报告。
 - [AssetRegistry 管理说明](deploy/ASSET_REGISTRY.md)：自动同步 18 位精度 Stove 股票、增量注册、独立人工移除和 admin 转移流程。
 - [Stove Gateway 接入](docs/integration/stove-gateway.md)：独立的 Stove 股票 mint/redeem 合约、报价字段、授权、退款和管理权限。
-- [Stove Gateway 生产验收](docs/deployment/stove-verification.md)：BSC 主网证据门禁及迁移后的验证边界。
+- [快捷交易增量部署](docs/deployment/quick-trade-incremental.md)：复用已有主网/测试网报告，只部署QuickTradeRouter，自动保存新报告并衔接subgraph和后端integrations。
+- [Stove Gateway 生产验收](docs/deployment/stove-verification.md)：部署后的 BSC 主网独立只读验收及验证边界。
 - [Stove Gateway 测试网 fork](docs/validation/stove-fork-test.md)：单独 fork BSC Testnet，自动获取真实报价并验证双向申赎，无需部署 Cook Core。
 
 P0 实验验证已经完成。`src/experiments`、`src/mocks` 和对应测试用于证明 V4 结算、部分成交收费、发行数值、小时奖励与观察模型；它们不是正式部署清单，其中 mock 只用于测试。
@@ -71,6 +72,11 @@ make stove-assets
 再重新读取 JSON 增量注册，已登记地址跳过。输出区分本次 JSON 新增数与链上实际注册数，既有地址不会自动删除。
 主网需要切换 API URL、chain ID、RPC 变量名和 Registry 地址。
 
+当前 BSC 主网使用独立配置 `deploy/stove-assets-bsc-mainnet.json`，Registry 地址已按主网部署报告填写。
+在 `.env` 配置 `STOVE_MAINNET_TOKENS_API_URL=https://proto.stove.finance/api/v1/chains/56/tokens?token_type=share`，
+执行 `make stove-assets STOVE_ASSETS_CONFIG=deploy/stove-assets-bsc-mainnet.json`，自动获取并增量登记
+18 位 ShareToken。列表 API 无需 Stove 凭证；注册交易由当前 Registry admin 签名。
+
 移除时人工审阅并填写独立的 `deploy/stove-assets-unregister.json`，执行 `make stove-assets-unregister`；
 该入口不获取 API。仍保留在注册清单中的地址，下次自动注册会重新加入；仍由 API 返回的地址也会再次追加。
 完整校验、失败恢复及独立配置参数见 [AssetRegistry 管理说明](deploy/ASSET_REGISTRY.md)。
@@ -79,7 +85,9 @@ make stove-assets
 它直接调用固定 Stove Router，既不读取 Cook Registry，也不调用 Core/Factory，不自动注册任何股票资产。
 要一并部署，在同一 YAML 的 `stoveGateway` 中填写经核验的 `router`、该链默认结算币 `initialAssetToken`、`owner` 并设置
 `enabled: true`，然后执行 `make deploy-core`；当前 BSC Testnet 配置已开启，关闭或省略此项时保留原有部署范围。
-BSC 主网还须通过[七项真实协议验收及地址/nonce 证据门禁](docs/deployment/stove-verification.md)。
+部署不需要 Stove API 凭证或生产准入证据；部署器仍核对网络、合约代码、参数绑定和初始权限。
+BSC 主网 Gateway 部署完成后，业务开放前须通过[七项真实协议验收](docs/deployment/stove-verification.md)。
+验收配置独立保存在 `deploy/stove-verification.yaml`，填写真实证据后运行 `make stove-verify`；该命令只读核对已部署地址、部署交易和当前链上状态，不发送交易，也不需要部署私钥。
 Gateway 构造时放行默认币；配置可选的 `stoveGateway.additionalAssetToken` 后，部署器再调用 `setAssetSupported(token, true)` 放行第二个结算币（当前 BSC Testnet 配置为 USDC），完成后交给配置的 owner。`make fork-test` 复用同一流程并核对第二币已放行；管理员后续仍可增删白名单，移除后双向交易均禁止。
 Gateway 放行不代表 Stove 支持该币，实际结算仍遵循 Stove 每链默认资产限制。
 Gateway ABI 为 `abi/CookStoveGateway.json`；[subgraph](subgraph/README.md) 可选择独立索引其事件和白名单变更。
