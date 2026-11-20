@@ -3,8 +3,10 @@ build/
 generated/
 subgraph.yaml
 subgraph.fixture.yaml
-.env
+v1/tests/.latest.json
+v1/tests/.bin/
+
+# Local artifacts left by the retired index
 config/*.json
-!config/*.example.json
 tests/.latest.json
 tests/.bin/

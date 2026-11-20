@@ -11,6 +11,8 @@ optimizer_runs = 44_444_444
 via_ir = true
 bytecode_hash = "none"
 gas_reports = ["*"]
+additional_compiler_profiles = [{ name = "cook-v1", optimizer_runs = 2000 }]
+compilation_restrictions = [{ paths = "src/v1/**", optimizer_runs = 2000 }]
 
 [profile.default.fuzz]
 runs = 1_000
@@ -28,10 +30,6 @@ runs = 10_000
 runs = 256
 depth = 128
 fail_on_revert = false
-
-[rpc_endpoints]
-bsc = "${BSC_RPC_URL}"
-bsc_testnet = "${BSC_TESTNET_RPC_URL}"
 
 [fmt]
 line_length = 100

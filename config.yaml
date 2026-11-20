@@ -1,0 +1,101 @@
+# BSC fixture and explicitly uncalibrated integration candidate. For local use.
+fork:
+  upstreamChainId: 56
+  chainId: 31337
+  blockNumber: 134631242
+  blockHash: "0xaebfa60ac4db309349e1f54c609d7873eaaa489ddcdc4e5f423d9ff069673b9a"
+  hardfork: cancun
+  rpcTimeoutMs: 10000
+  retries: 2
+  graphNetwork: bsc
+  fundingHolder: "0x5a52e96bacdabb82fd05763e25335261b270efcb"
+  usdtFundingFallback: "0xf977814e90da44bfa03b6295a0616a897441acec"
+contracts:
+  poolManager: &bscPoolManager
+    address: "0x28e2Ea090877bF75740558f6BFB36A5ffeE9e9dF"
+    runtimeHash: "0x48752321ee7abf0d2a17c30679df9a1ddd14dc75d28b26e2509b76396145a005"
+  positionManager: &bscPositionManager
+    address: "0x7A4a5c919aE2541AeD11041A1AEeE68f1287f95b"
+    runtimeHash: "0x07867576e9a6a0fdcead21a487dce04eae6161fb350edc8c56954c09fa015ef0"
+  stateView:
+    address: "0xd13Dd3D6E93f276FAfc9Db9E6BB47C1180aeE0c4"
+    runtimeHash: "0x5bbb9e82e49709fea04b2f873a6ad149a983ddf7eafc86f0fe79ad0a8c512d2b"
+  quoter:
+    address: "0x95C086d7fE28AdD842ee220fef225a777474d781"
+    runtimeHash: "0xcb0ac30e40526b34e9cd079d511a75f36f2f91c6e0082d7b391c9576f2cedd8c"
+  universalRouter:
+    address: "0x8B844f885672f333Bc0042cB669255f93a4C1E6b"
+    runtimeHash: "0x080335c24226d69ac77599e549142816c09dc99e206a0e7bb977d8ceb4472f31"
+    revision: "999d561c3ad58fb5cab91b602911f3c75591a9c7"
+    v4PeripheryRevision: "3231810e39b8c4d569b9d66907fa4ef8cd2cec22"
+  permit2: &bscPermit2
+    address: "0x000000000022D473030F116dDEE9F6B43aC78BA3"
+    runtimeHash: "0x48774d936722dd7002887f307f58bcddb3eeabad39149e7dcb5c08e4ebe3310f"
+  v3Factory:
+    address: "0xdB1d10011AD0Ff90774D0C6Bb92e5C5c8b4461F7"
+    runtimeHash: "0x34b1009d0f004e58da791225992645e2df7697ac71ac89dc5e80469c4ef7e322"
+  v3Quoter:
+    address: "0x78D78E420Da98ad378D7799bE8f4AF69033EB077"
+    runtimeHash: "0xb6652d71ca265e7b2b5f066661fec38c8c22eb9a9c17b8a5c0fae62ec401bc55"
+assets:
+  usdt: "0x55d398326f99059fF775485246999027B3197955"
+  spcxb: "0xbe9D156892E55e7154BcD3cB0FEA677F9D3103E1"
+  tslab: "0x5b1910eAaD6450E50f816082Aa078C41F10C292f"
+upstreamPools:
+  spcxb:
+    v3Address: "0x51A45A72Cc96CA3bA615E25e80a6Af2740ae2E2d"
+    v3Fee: 500
+    v4Id: "0xa88adfacfff81a5e6e22379dd6c876dcb3ae3738e702d65706b323cdf5312662"
+    v4Fee: 355
+    v4TickSpacing: 4
+    candidateStockPerUsdtRaw: "7346237172181391"
+    fixedQuotesRaw: ["7346237172181391", "135987978142014154", "7346072237295841", "136004744842695224"]
+  tslab:
+    v3Address: "0x53C6291d0A5A02C76CedfA1b8F57A8ac3762F7a9"
+    v3Fee: 500
+    v4Id: "0x2d629b3867f1ca502180e88b062ba9b1c030252db62aea85ff682ce8f1bffb62"
+    v4Fee: 20000
+    v4TickSpacing: 200
+    candidateStockPerUsdtRaw: "2686154904018057"
+    fixedQuotesRaw: ["2686154904018057", "371906068031353597", "2589451315325674", "368517829513217876"]
+candidate:
+  nativeIssuanceFee: "10000000000000000"
+  maxHarvestBatch: 8
+  launchFdvUsdt: "10000"
+  launchTemplate:
+    tickSpacing: 60
+    widthTicks: 60000
+    minStartTick: -300000
+    maxStartTick: 120000
+    maxPriceDeviationBps: 61
+    minInventory: "1000000000000000000"
+    minLiquidity: "1"
+    maxDust: "100000000000000"
+  priceProtectionBps: 9900
+  quoteTtlSeconds: 180
+
+# Public deployment dependencies. Other EVM chains supply these in their settings YAML.
+deploymentNetworks:
+  bsc-mainnet:
+    chainId: 56
+    graphNetwork: bsc
+    rpcEnv: BSC_RPC_URL
+    dependencies:
+      poolManager: *bscPoolManager
+      positionManager: *bscPositionManager
+      permit2: *bscPermit2
+  bsc-testnet:
+    chainId: 97
+    graphNetwork: chapel
+    rpcEnv: BSC_TESTNET_RPC_URL
+    # Non-official V4 deployment, checked on Chapel at block 143845413.
+    dependencies:
+      poolManager:
+        address: "0x987673f627Fd09CC231bFDbC9eE191052BF3196F"
+        runtimeHash: "0x73a4d3330caf9be30a3401938729654b31bac83c2925b7efd6d96557cfa25693"
+      positionManager:
+        address: "0x634edEEC1D426D7a4beD6B207d86cA9DEAd8eE0E"
+        runtimeHash: "0xef09f48e1ee972647ce1ad21ff324918b19f5f78dcb4ea14e4a4898fa365a702"
+      permit2:
+        address: "0xBAEa50AF2cE416cE26FE037085d4b281B763C19b"
+        runtimeHash: "0x7884c74cd377c555f20dd0e9341a739021dfa1a60e95825d7862f0e1cb15727f"

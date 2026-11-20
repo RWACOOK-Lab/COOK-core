@@ -1,7 +1,0 @@
-# Incremental deployment only. Existing Cook contracts are not redeployed.
-schemaVersion: 1
-coreConfig: deploy/bsc-mainnet.yaml
-deploymentFile: deployments/bsc-mainnet/deployment.json
-exchanges: [0, 3]
-receiptTimeoutMs: 120000
-# owner: "0x..." # Optional override; otherwise use coreConfig.stoveGateway.owner.

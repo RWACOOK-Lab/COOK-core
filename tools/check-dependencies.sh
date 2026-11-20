@@ -4,8 +4,8 @@ set -euo pipefail
 hash_tree() {
     local root="$1"
     {
-        find "${root}" -type f ! -path '*/.git/*' ! -name '.DS_Store' -print | LC_ALL=C sort
-        find "${root}" -type f ! -path '*/.git/*' ! -name '.DS_Store' -print \
+        find "${root}" -type f ! -path '*/.git/*' ! -name '.git' ! -name '.env' ! -name '.DS_Store' -print | LC_ALL=C sort
+        find "${root}" -type f ! -path '*/.git/*' ! -name '.git' ! -name '.env' ! -name '.DS_Store' -print \
             | LC_ALL=C sort \
             | git hash-object --stdin-paths
     } | shasum -a 256 | awk '{print $1}'
@@ -38,12 +38,12 @@ check_tree \
 check_tree \
     "lib/v4-core" \
     "e50237c43811bd9b526eff40f26772152a42daba" \
-    "68d818ac3577573a5afa8c1116122e9fa7340b1f20de05056689a9ce5fadce20"
+    "2a7382f91f3bc2a8274c2bef28d85b582a367aa0e9d0f1d24c4e91ee5d6752e3"
 check_tree \
     "lib/v4-periphery" \
     "26dd1463283d171774d7dabb0de00c682333728d" \
-    "0d673243f35dc2693d71e6bfbcac409cd3792640c44c392e5da4257788feb074"
+    "b4536f33145e407f669484f558e1ff726642f73bfec0df0c8c49a5ead2b8e9b5"
 check_tree \
     "lib/solmate" \
     "c93f7716c9909175d45f6ef80a34a650e2d24e56" \
-    "19f3b36a7f0983e4bfd4d0233a7196f907e363337f68c1befab781adf584097c"
+    "a3dfa98e70313d872e9cce6d33dc264770ccaf010e0ef13f1e5ca3d0402fc35a"

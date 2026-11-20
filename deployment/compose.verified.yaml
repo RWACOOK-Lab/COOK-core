@@ -1,0 +1,7 @@
+# Optional release build input for an existing, sanitized checkout of the four pinned libraries.
+# The same check-dependencies.sh fingerprint checks run for both cached and remote builds.
+services:
+  release:
+    build:
+      additional_contexts:
+        verified-libs: ${COOK_VERIFIED_LIBS:?set COOK_VERIFIED_LIBS to the sanitized dependency directory}

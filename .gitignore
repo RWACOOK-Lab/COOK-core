@@ -6,6 +6,12 @@ broadcast/
 lib/
 node_modules/
 deployments/
+deployment/*.local.yaml
+deployment/*/*.tmp
+deployment/*/*.tx.json
+deployment/*/subgraph/
+deployment/*/router.initcode
+deployment/*/routes/
 lcov.info
 __pycache__/
 *.pyc

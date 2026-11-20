@@ -1,0 +1,65 @@
+query ReconcileAtBlock($hash: Bytes!) {
+  _meta(block: { hash: $hash }) {
+    block { number hash timestamp }
+    hasIndexingErrors
+  }
+  protocol(id: "cook-v1", block: { hash: $hash }) {
+    issuanceRecipient tradeRecipient quoteSigner policyVersion issuanceFeesAccrued issuanceFeesPaid
+  }
+}
+query LaunchesAtBlock($hash: Bytes!, $after: Bytes!, $first: Int!) {
+  launches(first: $first, orderBy: id, orderDirection: asc, where: { id_gt: $after }, block: { hash: $hash }) {
+    id name symbol creator dev initialSupply totalSupply burned memeVolume
+    eligibleSupply eligibleCumulative weightAsOf lpFee dividendBps buybackBps devBps
+    stocks issuanceFee chainId creationBlock creationBlockHash creationTx
+    pools(first: 2) {
+      id stock currency0 currency1 hooks lpFee tickSpacing tickLower tickUpper tick
+      sqrtPriceX96 initialSqrtPriceX96 targetSqrtStockPerMemeX96 alignedSqrtStockPerMemeX96
+      weightBps inventory deposited dust tokenId initialPositionLiquidity positionLiquidity activeLiquidity
+      stockVolume memeVolume swapCount buyCount sellCount compoundNonce buybackNonce lastBuyback
+      ledgers(first: 2) { asset received allocated rounding lpAvailable buybackAvailable compounded buybackSpent }
+    }
+  }
+}
+query RewardEpochsAtBlock($hash: Bytes!, $after: Bytes!, $first: Int!) {
+  rewardEpochs: rewardEpoches(first: $first, orderBy: id, orderDirection: asc, where: { id_gt: $after }, block: { hash: $hash }) {
+    id launch { id } asset epoch budget paid rolled
+  }
+}
+query HoldersAtBlock($hash: Bytes!, $after: Bytes!, $first: Int!) {
+  holders(first: $first, orderBy: id, orderDirection: asc, where: { id_gt: $after }, block: { hash: $hash }) {
+    id launch { id } account balance eligible cumulative weightAsOf
+  }
+}
+query BurnsAtBlock($hash: Bytes!, $after: Bytes!, $first: Int!) {
+  burns(first: $first, orderBy: id, orderDirection: asc, where: { id_gt: $after }, block: { hash: $hash }) {
+    id launch { id } source holder pool { id } amount totalSupply chainId timestamp blockNumber blockHash txHash logIndex
+  }
+}
+query CheckpointsAtBlock($hash: Bytes!, $after: Bytes!, $first: Int!) {
+  rewardCheckpoints(first: $first, orderBy: id, orderDirection: asc, where: { id_gt: $after }, block: { hash: $hash }) {
+    id holder { account launch { id } } balance eligible cumulative chainId timestamp blockNumber blockHash txHash logIndex
+  }
+}
+query AssetLedgersAtBlock($hash: Bytes!, $after: Bytes!, $first: Int!) {
+  assetLedgers(first: $first, orderBy: id, orderDirection: asc, where: { id_gt: $after }, block: { hash: $hash }) {
+    id liability platformAvailable platformPaid
+  }
+}
+query DevLedgersAtBlock($hash: Bytes!, $after: Bytes!, $first: Int!) {
+  devLedgers(first: $first, orderBy: id, orderDirection: asc, where: { id_gt: $after }, block: { hash: $hash }) {
+    id launch { id } asset dev available paid
+  }
+}
+query SwapsAtBlock($hash: Bytes!, $after: Bytes!, $first: Int!) {
+  swaps(first: $first, orderBy: id, orderDirection: asc, where: { id_gt: $after }, block: { hash: $hash }) {
+    id pool { id } sender amount0 amount1 stockAmount memeAmount isBuy usdValue fee tick
+    activeLiquidity sqrtPriceX96 chainId timestamp blockNumber blockHash txHash logIndex
+  }
+}
+query LedgerEventsAtBlock($hash: Bytes!, $after: Bytes!, $first: Int!) {
+  ledgerEvents(first: $first, orderBy: id, orderDirection: asc, where: { id_gt: $after }, block: { hash: $hash }) {
+    id kind pool { id } launch { id } asset account amount amount0 amount1 allocated remainder
+    epoch targetEpoch tokenId liquidity nonce reason chainId timestamp blockNumber blockHash txHash logIndex
+  }
+}

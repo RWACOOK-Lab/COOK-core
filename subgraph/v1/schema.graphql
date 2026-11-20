@@ -1,0 +1,272 @@
+type Protocol @entity(immutable: false) {
+  id: ID!
+  issuanceRecipient: Bytes
+  tradeRecipient: Bytes
+  policy: Bytes
+  quoteSigner: Bytes
+  policyVersion: BigInt
+  issuanceFeesAccrued: BigInt!
+  issuanceFeesPaid: BigInt!
+}
+
+type Launch @entity(immutable: false) {
+  id: Bytes!
+  creator: Bytes!
+  dev: Bytes!
+  name: String!
+  symbol: String!
+  stocks: [Bytes!]!
+  initialSupply: BigInt!
+  totalSupply: BigInt!
+  burned: BigInt!
+  memeVolume: BigInt!
+  eligibleSupply: BigInt!
+  eligibleCumulative: BigInt!
+  weightAsOf: BigInt!
+  lpFee: Int!
+  dividendBps: Int!
+  buybackBps: Int!
+  devBps: Int!
+  salt: Bytes!
+  issuanceFee: BigInt!
+  chainId: BigInt!
+  createdAt: BigInt!
+  creationBlock: BigInt!
+  creationBlockHash: Bytes!
+  creationTx: Bytes!
+  pools: [LaunchPool!]! @derivedFrom(field: "launch")
+  holders: [Holder!]! @derivedFrom(field: "launch")
+  rewardEpochs: [RewardEpoch!]! @derivedFrom(field: "launch")
+  burns: [Burn!]! @derivedFrom(field: "launch")
+}
+
+type LaunchPool @entity(immutable: false) {
+  id: Bytes!
+  launch: Launch!
+  stock: Bytes!
+  currency0: Bytes!
+  currency1: Bytes!
+  hooks: Bytes!
+  lpFee: Int!
+  tickSpacing: Int!
+  tickLower: Int!
+  tickUpper: Int!
+  tick: Int!
+  sqrtPriceX96: BigInt!
+  initialSqrtPriceX96: BigInt!
+  targetSqrtStockPerMemeX96: BigInt!
+  alignedSqrtStockPerMemeX96: BigInt!
+  inventory: BigInt!
+  deposited: BigInt!
+  dust: BigInt!
+  weightBps: Int!
+  tokenId: BigInt!
+  initialPositionLiquidity: BigInt!
+  positionLiquidity: BigInt!
+  activeLiquidity: BigInt!
+  stockVolume: BigInt!
+  memeVolume: BigInt!
+  swapCount: BigInt!
+  buyCount: BigInt!
+  sellCount: BigInt!
+  compoundNonce: BigInt!
+  buybackNonce: BigInt!
+  lastBuyback: BigInt!
+  ledgers: [FeeLedger!]! @derivedFrom(field: "pool")
+  swaps: [Swap!]! @derivedFrom(field: "pool")
+}
+
+type Swap @entity(immutable: true) {
+  id: Bytes!
+  pool: LaunchPool!
+  sender: Bytes!
+  amount0: BigInt!
+  amount1: BigInt!
+  stockAmount: BigInt!
+  memeAmount: BigInt!
+  usdValue: BigDecimal
+  isBuy: Boolean!
+  fee: Int!
+  sqrtPriceX96: BigInt!
+  tick: Int!
+  activeLiquidity: BigInt!
+  chainId: BigInt!
+  timestamp: BigInt!
+  blockNumber: BigInt!
+  blockHash: Bytes!
+  txHash: Bytes!
+  logIndex: BigInt!
+}
+
+type LedgerEvent @entity(immutable: true) {
+  id: Bytes!
+  kind: String!
+  pool: LaunchPool
+  launch: Launch
+  asset: Bytes
+  account: Bytes
+  amount: BigInt
+  amount0: BigInt
+  amount1: BigInt
+  allocated: [BigInt!]
+  remainder: BigInt
+  epoch: BigInt
+  targetEpoch: BigInt
+  liquidity: BigInt
+  tokenId: BigInt
+  nonce: BigInt
+  reason: Int
+  chainId: BigInt!
+  timestamp: BigInt!
+  blockNumber: BigInt!
+  blockHash: Bytes!
+  txHash: Bytes!
+  logIndex: BigInt!
+}
+
+type FeeLedger @entity(immutable: false) {
+  id: Bytes!
+  pool: LaunchPool!
+  asset: Bytes!
+  received: BigInt!
+  allocated: [BigInt!]!
+  rounding: BigInt!
+  lpAvailable: BigInt!
+  buybackAvailable: BigInt!
+  compounded: BigInt!
+  buybackSpent: BigInt!
+}
+
+type AssetLedger @entity(immutable: false) {
+  id: Bytes!
+  liability: BigInt!
+  platformAvailable: BigInt!
+  platformPaid: BigInt!
+}
+
+type DevLedger @entity(immutable: false) {
+  id: Bytes!
+  launch: Launch!
+  asset: Bytes!
+  dev: Bytes!
+  available: BigInt!
+  paid: BigInt!
+}
+
+type RewardEpoch @entity(immutable: false) {
+  id: Bytes!
+  launch: Launch!
+  asset: Bytes!
+  epoch: BigInt!
+  budget: BigInt!
+  paid: BigInt!
+  rolled: Boolean!
+}
+
+type Holder @entity(immutable: false) {
+  id: Bytes!
+  launch: Launch!
+  account: Bytes!
+  balance: BigInt!
+  eligible: Boolean!
+  cumulative: BigInt!
+  weightAsOf: BigInt!
+}
+
+type RewardCheckpoint @entity(immutable: true) {
+  id: Bytes!
+  holder: Holder!
+  balance: BigInt!
+  eligible: Boolean!
+  cumulative: BigInt!
+  chainId: BigInt!
+  timestamp: BigInt!
+  blockNumber: BigInt!
+  blockHash: Bytes!
+  txHash: Bytes!
+  logIndex: BigInt!
+}
+
+type Burn @entity(immutable: true) {
+  id: Bytes!
+  launch: Launch!
+  pool: LaunchPool
+  holder: Bytes
+  source: Int!
+  amount: BigInt!
+  totalSupply: BigInt!
+  chainId: BigInt!
+  timestamp: BigInt!
+  blockNumber: BigInt!
+  blockHash: Bytes!
+  txHash: Bytes!
+  logIndex: BigInt!
+}
+
+type StoveGateway @entity(immutable: false) {
+  id: Bytes!
+  chainId: BigInt!
+  router: Bytes!
+  owner: Bytes!
+  paused: Boolean!
+  mintCount: BigInt!
+  redeemCount: BigInt!
+  assets: [StoveGatewayAsset!]! @derivedFrom(field: "gateway")
+  changes: [StoveGatewayChange!]! @derivedFrom(field: "gateway")
+}
+
+type StoveGatewayAsset @entity(immutable: false) {
+  id: Bytes!
+  gateway: StoveGateway!
+  assetToken: Bytes!
+  supported: Boolean!
+  mintAmountIn: BigInt!
+  redeemAmountOut: BigInt!
+}
+
+type StoveTrade @entity(immutable: true) {
+  id: Bytes!
+  chainId: BigInt!
+  gateway: StoveGateway!
+  quoteId: Bytes!
+  caller: Bytes!
+  stockToken: Bytes!
+  isBuy: Boolean!
+  inputToken: Bytes!
+  outputToken: Bytes!
+  amountInSpent: BigInt!
+  amountOutReceived: BigInt!
+  amountRefunded: BigInt!
+  settlementToken: Bytes!
+  settlementAmount: BigInt!
+  stockAmount: BigInt!
+  blockNumber: BigInt!
+  blockHash: Bytes!
+  txHash: Bytes!
+  logIndex: BigInt!
+  timestamp: BigInt!
+}
+
+enum StoveGatewayChangeKind {
+  ASSET_SUPPORT
+  OWNERSHIP
+  PAUSED
+  UNPAUSED
+}
+
+type StoveGatewayChange @entity(immutable: true) {
+  id: Bytes!
+  chainId: BigInt!
+  gateway: StoveGateway!
+  kind: StoveGatewayChangeKind!
+  assetToken: Bytes
+  supported: Boolean
+  previousOwner: Bytes
+  newOwner: Bytes
+  account: Bytes
+  blockNumber: BigInt!
+  blockHash: Bytes!
+  txHash: Bytes!
+  logIndex: BigInt!
+  timestamp: BigInt!
+}

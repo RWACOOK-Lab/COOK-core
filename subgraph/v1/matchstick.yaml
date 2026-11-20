@@ -1,0 +1,2 @@
+manifestPath: ./subgraph.fixture.yaml
+libsFolder: ../node_modules

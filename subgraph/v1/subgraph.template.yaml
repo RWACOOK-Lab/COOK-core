@@ -1,0 +1,161 @@
+specVersion: 1.3.0
+schema:
+  file: ./schema.graphql
+indexerHints:
+  prune: never
+dataSources:
+  - kind: ethereum
+    name: Factory
+    network: bsc
+    source:
+      address: "0x0000000000000000000000000000000000000001"
+      abi: CookV1Factory
+      startBlock: 0
+    mapping:
+      kind: ethereum/events
+      apiVersion: 0.0.9
+      language: wasm/assemblyscript
+      entities: [Protocol, Launch, LaunchPool, Holder, LedgerEvent]
+      abis:
+        - name: CookV1Factory
+          file: ../../abi/CookV1Factory.json
+      eventHandlers:
+        - event: LaunchCreated(indexed address,indexed address,indexed address,string,string,uint128,uint24,uint16,uint16,uint16,bytes32,address[])
+          handler: handleLaunch
+        - event: PoolRegistered(indexed bytes32,indexed address,indexed address,address,address,uint24,int24,int24,int24,uint160,uint160,uint160,uint128,uint128,uint128,uint128,uint16,uint256)
+          handler: handlePool
+        - event: CreationFeePaid(indexed address,indexed address,indexed address,uint256)
+          handler: handleFee
+        - event: IssuanceFeesClaimed(indexed address,uint256)
+          handler: handleIssuancePayment
+        - event: IssuanceFeeRecipientChanged(indexed address,indexed address)
+          handler: handleIssuanceRecipient
+        - event: TradeFeeRecipientChanged(indexed address,indexed address)
+          handler: handleTradeRecipient
+        - event: ExecutionPolicyConfigured(indexed address,indexed address,uint256)
+          handler: handleInitialPolicy
+      file: ./src/factory.ts
+  - kind: ethereum
+    name: PoolManager
+    network: bsc
+    source:
+      address: "0x0000000000000000000000000000000000000002"
+      abi: PoolManager
+      startBlock: 0
+    mapping:
+      kind: ethereum/events
+      apiVersion: 0.0.9
+      language: wasm/assemblyscript
+      entities: [Launch, LaunchPool, Swap, LedgerEvent]
+      abis:
+        - name: PoolManager
+          file: ../abis/PoolManager.json
+      eventHandlers:
+        - event: Swap(indexed bytes32,indexed address,int128,int128,uint160,uint128,int24,uint24)
+          handler: handleSwap
+        - event: ModifyLiquidity(indexed bytes32,indexed address,int24,int24,int256,bytes32)
+          handler: handleModifyLiquidity
+      file: ./src/pool.ts
+  - kind: ethereum
+    name: Vault
+    network: bsc
+    source:
+      address: "0x0000000000000000000000000000000000000003"
+      abi: CookV1Vault
+      startBlock: 0
+    mapping:
+      kind: ethereum/events
+      apiVersion: 0.0.9
+      language: wasm/assemblyscript
+      entities: [FeeLedger, AssetLedger, DevLedger, RewardEpoch, LaunchPool, LedgerEvent]
+      abis:
+        - name: CookV1Vault
+          file: ../../abi/CookV1Vault.json
+      eventHandlers:
+        - event: FeesHarvested(indexed bytes32,uint256,uint256)
+          handler: handleHarvest
+        - event: RevenueAllocated(indexed bytes32,indexed address,uint256[6],uint256)
+          handler: handleAllocated
+        - event: RewardBudgetFunded(indexed bytes32,indexed address,indexed address,uint256,uint256)
+          handler: handleRewardFunded
+        - event: RevenueClaimed(indexed address,indexed address,indexed address,uint256)
+          handler: handleRevenueClaimed
+        - event: DividendClaimed(indexed address,indexed address,indexed address,uint256,uint256)
+          handler: handleDividendClaimed
+        - event: EmptyEpochRolled(indexed address,indexed address,indexed uint256,uint256,uint256)
+          handler: handleEmptyRolled
+        - event: CompoundExecuted(indexed bytes32,indexed uint256,uint128,uint128,uint128,uint128,uint256)
+          handler: handleCompound
+        - event: CompoundSkipped(indexed bytes32,uint8)
+          handler: handleCompoundSkipped
+        - event: BuybackExecuted(indexed bytes32,uint256,uint256,uint256,uint256)
+          handler: handleBuyback
+        - event: BuybackSkipped(indexed bytes32,uint8)
+          handler: handleBuybackSkipped
+      file: ./src/vault.ts
+  - kind: ethereum
+    name: Policy
+    network: bsc
+    source:
+      address: "0x0000000000000000000000000000000000000004"
+      abi: CookV1Policy
+      startBlock: 0
+    mapping:
+      kind: ethereum/events
+      apiVersion: 0.0.9
+      language: wasm/assemblyscript
+      entities: [Protocol, LedgerEvent]
+      abis:
+        - name: CookV1Policy
+          file: ../../abi/CookV1Policy.json
+      eventHandlers:
+        - event: QuotePolicyChanged(indexed address,indexed uint256,bool)
+          handler: handlePolicyChanged
+      file: ./src/policy.ts
+  - kind: ethereum
+    name: CookStoveGateway
+    network: bsc
+    source:
+      abi: CookStoveGateway
+    mapping:
+      kind: ethereum/events
+      apiVersion: 0.0.9
+      language: wasm/assemblyscript
+      entities: [StoveGateway, StoveGatewayAsset, StoveTrade, StoveGatewayChange]
+      abis:
+        - name: CookStoveGateway
+          file: ../../abi/CookStoveGateway.json
+      eventHandlers:
+        - event: TradeExecuted(indexed bytes32,indexed address,indexed address,bool,address,address,uint256,uint256,uint256)
+          handler: handleStoveTrade
+        - event: AssetSupportUpdated(indexed address,bool)
+          handler: handleStoveAssetSupport
+        - event: OwnershipTransferred(indexed address,indexed address)
+          handler: handleStoveOwnership
+        - event: Paused(address)
+          handler: handleStovePaused
+        - event: Unpaused(address)
+          handler: handleStoveUnpaused
+      file: ./src/stove-gateway.ts
+templates:
+  - kind: ethereum/contract
+    name: MemeToken
+    network: bsc
+    source:
+      abi: CookV1Token
+    mapping:
+      kind: ethereum/events
+      apiVersion: 0.0.9
+      language: wasm/assemblyscript
+      entities: [Launch, Holder, Burn, RewardCheckpoint]
+      abis:
+        - name: CookV1Token
+          file: ../../abi/CookV1Token.json
+      eventHandlers:
+        - event: Transfer(indexed address,indexed address,uint256)
+          handler: handleTransfer
+        - event: DividendEligibilityChanged(indexed address,indexed address,bool,uint256)
+          handler: handleEligibility
+        - event: MemeBurned(indexed address,indexed uint8,indexed bytes32,address,uint256,uint256)
+          handler: handleBurn
+      file: ./src/token.ts

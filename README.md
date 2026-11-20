@@ -1,152 +1,76 @@
-# COOK-core
+# Cook.fun V1
 
-COOK Smart Contract
+Cook.fun V1 在 BSC 官方 Uniswap V4 上创建无 Hook 的单池或双池 MEME。固定金库持有原发行 NFT，按池和原币累计分配实收收益。普通交易使用官方 Universal Router 2.1.1，分红、复投和回购分别结算。
 
-## 产品与合约设计
+- [产品需求](docs/Cook_fun_PRD_v1.0_2026-11-20.md) · [进度和本地提交](docs/Cook_fun_V1_implementation_progress.md)
+- [合约与签名约定](docs/integration/cook-fun-v1.md) · [ABI](abi/) · [新版索引和 GraphQL](subgraph/v1/)
+- [验收矩阵与证据](docs/validation/cook-fun-v1-acceptance.md) · [旧市场查询与领取](docs/validation/legacy-deployments.md)
+- [部署到 BSC 测试网、主网或其他链，生成 Goldsky 子图，以及测试网 USDT 双向多跳](deployment/README.md)
+- [Stove 股票 mint / redeem 独立 Gateway、现有地址与调用方式](src/stove/README.md)
 
-- [COOK V1 合约产品设计](docs/COOK-contract-product-design.md)：面向产品、前端和合约团队的产品周期、关键公式、资金流和架构基线。
-- [D08 Creator 初始 LP 收益权](docs/specs/d08-creator-lp-rewards.md)：当前 LP 收益归属、分段成交、Creator 领取及新的经济验收口径。
-- [协议参考核验笔记](docs/references/protocol-research.md)：成熟协议的参考范围、第一方资料及待验证事项。
-- [设计复核记录](docs/reviews/design-final-review.md)：已修正问题、各合约公式、边界覆盖、数值核对及实现关卡。
-- [合约实施计划](docs/COOK-contract-implementation-plan.md)：优先级、待确认项、技术验证、实现依赖与测试验收标准。
-- [开发 TODO](TODO.md)：按阶段维护任务状态与验收证据。
-- [产品确认记录](docs/product-clarifications.md)：已确认偏好、FDV 范围建议、创建流程和测试网络安排。
-- [YAML 核心部署器](docs/deployment/generic-js-deployer.md)：通过 `deploy/config.yaml` 部署生产 Registry、必需库和 Executor/Core/Factory，可选在同一次流程末尾部署独立 Stove Gateway，输出精简且不含交易记录的报告。
-- [AssetRegistry 管理说明](deploy/ASSET_REGISTRY.md)：自动同步 18 位精度 Stove 股票、增量注册、独立人工移除和 admin 转移流程。
-- [Stove Gateway 接入](docs/integration/stove-gateway.md)：独立的 Stove 股票 mint/redeem 合约、报价字段、授权、退款和管理权限。
-- [快捷交易增量部署](docs/deployment/quick-trade-incremental.md)：复用已有主网/测试网报告，只部署QuickTradeRouter，自动保存新报告并衔接subgraph和后端integrations。
-- [Stove Gateway 生产验收](docs/deployment/stove-verification.md)：部署后的 BSC 主网独立只读验收及验证边界。
-- [Stove Gateway 测试网 fork](docs/validation/stove-fork-test.md)：单独 fork BSC Testnet，自动获取真实报价并验证双向申赎，无需部署 Cook Core。
+## 本地环境
 
-P0 实验验证已经完成。`src/experiments`、`src/mocks` 和对应测试用于证明 V4 结算、部分成交收费、发行数值、小时奖励与观察模型；它们不是正式部署清单，其中 mock 只用于测试。
+复制 `.env.example` 为 `.env`（已有文件直接沿用）。填写可读固定 BSC 块的 `BSC_RPC_URL` 及三个本地测试钱包的 `COOK_TEST_USER{1,2,3}_PRIVATE_KEY`。其余测试候选值在 `config.yaml`。
 
-## 手续费收款与权限
+```sh
+make up
+```
 
-Factory 分别保存全局 `issuanceFeeRecipient` 和 `tradeFeeRecipient`，可以相同或不同。发行费全部归前者；平台的股票交易费 10% 分成归后者。各自当前收款人调用对应 setter 一步转让地址，新地址立即接管修改权及全部未领取和未来收入。换址不改变费率、分账或 Dev、Holder、Creator 权益。
+Compose 构建工具镜像并等待 Anvil、PostgreSQL、离线 IPFS 和 Graph Node 就绪。宿主 Anvil 端口默认为 18545，GraphQL 端口为 18000，均绑定 127.0.0.1。测试链的 chain ID 是 31337，源链固定到 BSC 56 的块 134631242。Graph Node 从本次 V1 Factory 部署块索引。
 
-合约尚未正式上线；仓库统一使用当前接口及部署配置，不保留旧接口或兼容分支。公共网络地址和交易证据留待实际部署核验后生成。
+`make down` 停止并移除容器和网络，保留三项数据卷。下次 `make up` 会加载同一份链和索引。`make delete` 会清除当前 Compose 项目的 Anvil、Postgres 和 IPFS 数据。需要一个新的验收实例时，可用独立的 `COMPOSE_PROJECT_NAME` 和端口启动 Compose。
 
-环境安排：公共测试网使用 BSC Testnet（chain ID 97），生产目标为 BSC。`make fork-test` 从启动时最新 BSC Testnet 块建立隔离 Anvil fork，复用既有 V4 清单，按 `deploy/config.yaml` 部署 Cook/Registry/Gateway，从 Stove 发现登记并买入真实 ShareToken，再执行完整 Cook 生命周期；所有交易只发送 localhost。新版联调以本次运行证据为准，2026-10-15 的 Mock 旧流程结果见[历史验收](docs/validation/t02-test-asset-lifecycle.md)。联调从[V1 合约联调手册](docs/integration/v1-contract-integration.md)和 `abi/` 开始；真实 Stove、正式参数、T05 与发布门禁仍需独立完成。
+## 验证
 
-## 本地验证
-
-```bash
-make deps
-make fmt
-make lint
-make build
-make abi
-make abi-check
-make deploy-test
-make test
-make anvil-smoke
-make official-fork-test
+```sh
 make fork-test
-make stove-fork-test-all
 ```
 
-`make test` 运行本地 Solidity、Python 和部署工具回归，不连接外部 RPC。
-主网官方合约的检查独立运行，RPC 在 `.env` 配置：
+`make fork-test` 通过 Docker 构建和执行，要求本次 Compose 项目的 Anvil 仍在初始 fork 块。签名前核对 loopback RPC、本地链 ID、源块及官方部署。它在实际 manifest 上生成绑定，经离线 IPFS 部署本地 subgraph，执行同块对账、Graph Node 重启和短分叉重放。每次生成 `temp/cook-v1-run-*/`，核完成功与预期失败回执、四方对账及重放档案后，写入带文件 SHA-256 的 `verification.json`。
 
-| 命令 | RPC 要求 | 检查范围 |
-| --- | --- | --- |
-| `make official-fork-test` | `BSC_RPC_URL`，支持最新状态的 full node 即可 | 最新块的 chain ID、官方合约 runtime hash 和 getter 绑定 |
-| `make official-fork-test-archive` | `BSC_ARCHIVE_RPC_URL`，必须可读固定历史状态 | 区块 `122065116` 的相同合约检查，以及固定块号和 block hash |
+- 分段验收先执行 `make fork-test FORK_MODE=routes`。记下输出的运行目录，再在同一 Compose 项目执行 `make fork-test FORK_MODE=resume RUN_DIR=temp/cook-v1-run-…`。
+- 链上阶段写出 `result.json` 且 `scope=onchain` 后，索引验收失败可执行 `make fork-test FORK_MODE=retry RUN_DIR=temp/cook-v1-run-…`。同块只读复核使用 `make reconcile RUN_DIR=temp/cook-v1-run-…`。
+- P09 候选批量实测用新的 Compose 项目和 RPC 端口执行 `make fork-test FORK_MODE=p09`。该模式独立部署、准备九个有收益的发行池，并归档八池成功、九池拒绝及第九池单独付款的回执和逐币对账。
+- `make ci` 使用 Docker、Compose 和 Make 运行 Solidity、ABI、Node 与索引映射检查。容器测试在禁用网络、无私有配置及业务凭证的环境执行。单独运行映射检查用 `make subgraph-check`。
+- 上一轮验收目录可用相应历史提交导出的工具和 ABI 复核，历史版本入口见 [ABI 说明](abi/README.md)。
 
-只有 full node 时运行 `make test` 和 `make official-fork-test`；`BSC_ARCHIVE_RPC_URL` 可以留空。
-两个显式主网检查入口缺少对应 RPC 配置时均会失败；历史检查不会自动切到最新块。
-最新块检查和本地回归通过，不代表固定历史块检查通过。
-直接运行 `forge test` 会包含两类主网 fork 测试，需要同时配置上述两个 RPC；日常本地回归使用 `make test`。
+### 维护中断恢复
 
-核心部署统一编辑 `deploy/config.yaml`，然后执行：
+`resume` 仅接受同一个 routes 检查点链头和从未尝试过维护的目录。首笔签名者轮换前会创建 `maintenance-start.json`。若轮换或后续维护已入块，`resume` 返回 `MAINTENANCE_MAY_BE_PARTIAL`，并报告检查点、节点链头、最后可确认的流水回执及链头附近已入块的交易（可查到时）。源块、官方部署或归档检查点不匹配也会拒绝。日志追加到 `resume-errors.jsonl`。
 
-```bash
-make deploy-core
-make stove-assets
+保留该项目的数据卷及整个运行目录。先查看 routes 检查点和最后一条已记录回执，再向原项目的本地 Anvil 核对出错时返回的交易和区块。
+
+```sh
+jq '{blockNumber,blockHash,receipts}' "$RUN_DIR/routes-result.json"
+tail -n 1 "$RUN_DIR/receipts.jsonl" | jq '{kind,txHash,blockNumber,blockHash,status}'
+cast rpc --rpc-url "http://127.0.0.1:${OLD_RPC_PORT}" eth_getBlockByNumber latest false
+# 若错误或流水给出了哈希，用本地节点读取 eth_getTransactionReceipt <txHash>。
 ```
 
-一份 YAML 只描述一条链。chain ID、RPC 环境变量名、V4 PoolManager/hash、发行费和两个初始收款地址
-都在 YAML schema 2 中明确配置（`initialization.issuanceFeeRecipient` / `initialization.tradeFeeRecipient`）；生产 Registry 由部署器自动创建并输出地址。部署后编辑
-`deploy/stove-assets.json` 的 Registry 地址，并在 `.env` 填写完整的 `STOVE_TOKENS_API_URL`、RPC URL 和 admin 私钥。
-`make stove-assets` 获取 share 列表，只选择 `decimals === 18` 的 `token_address`，在链上校验后去重追加到 JSON，
-再重新读取 JSON 增量注册，已登记地址跳过。输出区分本次 JSON 新增数与链上实际注册数，既有地址不会自动删除。
-主网需要切换 API URL、chain ID、RPC 变量名和 Registry 地址。
+对于 `scope=routes` 的中断实例，从头执行一套隔离验收。选用尚未使用的项目名及端口，沿用本地测试凭证。
 
-当前 BSC 主网使用独立配置 `deploy/stove-assets-bsc-mainnet.json`，Registry 地址已按主网部署报告填写。
-在 `.env` 配置 `STOVE_MAINNET_TOKENS_API_URL=https://proto.stove.finance/api/v1/chains/56/tokens?token_type=share`，
-执行 `make stove-assets STOVE_ASSETS_CONFIG=deploy/stove-assets-bsc-mainnet.json`，自动获取并增量登记
-18 位 ShareToken。列表 API 无需 Stove 凭证；注册交易由当前 Registry admin 签名。
-
-移除时人工审阅并填写独立的 `deploy/stove-assets-unregister.json`，执行 `make stove-assets-unregister`；
-该入口不获取 API。仍保留在注册清单中的地址，下次自动注册会重新加入；仍由 API 返回的地址也会再次追加。
-完整校验、失败恢复及独立配置参数见 [AssetRegistry 管理说明](deploy/ASSET_REGISTRY.md)。
-
-`CookStoveGateway` 与 Cook Core 合约没有业务关联，仅放在同一仓库并共用构建、ABI 和部署入口。
-它直接调用固定 Stove Router，既不读取 Cook Registry，也不调用 Core/Factory，不自动注册任何股票资产。
-要一并部署，在同一 YAML 的 `stoveGateway` 中填写经核验的 `router`、该链默认结算币 `initialAssetToken`、`owner` 并设置
-`enabled: true`，然后执行 `make deploy-core`；当前 BSC Testnet 配置已开启，关闭或省略此项时保留原有部署范围。
-部署不需要 Stove API 凭证或生产准入证据；部署器仍核对网络、合约代码、参数绑定和初始权限。
-BSC 主网 Gateway 部署完成后，业务开放前须通过[七项真实协议验收](docs/deployment/stove-verification.md)。
-验收配置独立保存在 `deploy/stove-verification.yaml`，填写真实证据后运行 `make stove-verify`；该命令只读核对已部署地址、部署交易和当前链上状态，不发送交易，也不需要部署私钥。
-Gateway 构造时放行默认币；配置可选的 `stoveGateway.additionalAssetToken` 后，部署器再调用 `setAssetSupported(token, true)` 放行第二个结算币（当前 BSC Testnet 配置为 USDC），完成后交给配置的 owner。`make fork-test` 复用同一流程并核对第二币已放行；管理员后续仍可增删白名单，移除后双向交易均禁止。
-Gateway 放行不代表 Stove 支持该币，实际结算仍遵循 Stove 每链默认资产限制。
-Gateway ABI 为 `abi/CookStoveGateway.json`；[subgraph](subgraph/README.md) 可选择独立索引其事件和白名单变更。
-
-Gateway 的独立真实协议演练只需在 `.env` 填写 `BSC_TESTNET_RPC_URL`，然后执行：
-
-```bash
-make stove-fork-test-all
+```sh
+COMPOSE_PROJECT_NAME=cook-v1-recovery-02 \
+COOK_V1_RPC_PORT=39555 COOK_V1_GRAPH_PORT=39100 \
+COOK_V1_GRAPH_ADMIN_PORT=39120 COOK_V1_GRAPH_STATUS_PORT=39130 \
+COOK_V1_IPFS_PORT=39101 make fork-test
 ```
 
-它按 `deploy/stove-fork.yaml` 的 `quoteApi.testTickers` 顺序验证 TSLA、TSLAs，每个标的分别获取买卖报价，
-在独立 localhost Anvil fork 中部署 Gateway 并执行交易，核对余额、退款、重放及移除结算资产后的双向禁止。
-只构建一次并核对各轮字节码相同，任一失败则命令失败；不部署 Core、不向公共网络广播，也不需要生产私钥。
-单独调试可运行 `make stove-fork-test`（默认 TSLA）或 `make stove-fork-test STOVE_TICKER=TSLAs`。
-QA 报价鉴权、可选 fixture、固定块和证据状态见[完整说明](docs/validation/stove-fork-test.md)。
+命令会创建新的证据目录。原实例可保留用于取证，卷、流水和检查点应一起保存。即使归档仍停在 routes，也可能已有维护交易入块；此时保留原状并用新实例重跑。
 
-在 BSC Testnet（chain ID 97）自部署 Cook 所需的 Uniswap V4：
+## V1 部署预演
 
-```bash
-# 在 .env 填写 BSC_TESTNET_RPC_URL 和 COOK_DEPLOYER_PRIVATE_KEY，部署者需持有测试 BNB。
-make deploy-uni
-```
+启动本地 fork 后执行 `make deploy-plan DEPLOY_CONFIG=/path/to/config.yaml`。部署 YAML 需要逐项填写公开参数。
 
-参数在 `deploy/uniswap-v4.yaml`；脚本使用仓库锁定的官方源码，部署完整 Cook 功能需要的 V4 组件：
-
-| 合约 | 用途 |
+| 字段 | 填写内容 |
 | --- | --- |
-| PoolManager | 池、底层流动性、交易结算及 LP 手续费账本，owner 为部署者 |
-| Permit2 | 外部 LP 对 PositionManager 的双层授权 |
-| PositionDescriptor | LP NFT 的 JSON/SVG metadata |
-| PositionManager | 外部 LP 的 NFT、加仓、减仓、费用领取、转让及退出 |
-| StateView | 读取原始价格、tick、流动性和 fee growth |
+| `chainId`、`deployer` | BSC 主网 56、计划的部署账户 |
+| `poolManager`、`positionManager` | `config.yaml` 所钉住的官方合约地址 |
+| `issuanceRecipient`、`tradeRecipient` | 两项初始收款地址 |
+| `quoteManager`、`quoteSigner` | 报价管理与签名地址 |
+| `nativeIssuanceFee`、`maxHarvestBatch` | 经确认的 wei 整数和维护批量上限。免费须显式填写 `"0"` |
+| `template` | `tickSpacing`、`widthTicks`、`minStartTick`、`maxStartTick`、`maxPriceDeviationBps`、`minInventory`、`minLiquidity`、`maxDust` |
 
-`wrappedNative` 配置为 BSC Testnet 已有的 [WBNB](https://docs.pancakeswap.finance/welcome-to-pancakeswap/how-to-guides/v3-v2-migration/migration/masterchef-v2)，
-脚本在部署前检查链上代码与 decimals；无需另发 WBNB。`nativeCurrencyLabel` 和 `unsubscribeGasLimit`
-分别用于 NFT 展示和订阅取消回调的 gas 上限。Permit2 单独使用 solc 0.8.17；PositionManager、
-PositionDescriptor 分别使用 30,000 和 1 次优化，所有产物在广播前检查 EIP-170 大小限制。
-各组件的 `out/uniswap-v4*` / `cache/uniswap-v4*` 编译产物隔离，不改变 COOK 构建。
+大整数可用引号保留精度。费用配置只接受 `nativeIssuanceFee`，旧短名 `issuanceFee` 会报错。预演在固定 fork 块用一次只读 `eth_call` 执行 Policy、Factory 和 Vault 创建，核验 Factory 的实际 immutable 费额并输出地址、字节数和哈希。地址基于固定块读取的部署者 nonce，实际部署顺序和 nonce 由发布方确认。生产参数由责任方冻结后在独立部署 YAML 中显式填写，`config.yaml` 的 `candidate` 专用于本地验收。部署和换钥时执行 [签名身份交接](docs/integration/cook-fun-v1.md#签名身份交接)。
 
-创建 Meme、交易、holder 分红、Creator/Dev/平台收入及回购由 Cook 合约实现；仍需执行 `make deploy-core`
-并登记配对股票资产。Cook 买卖必须走 Core 的 `previewExactInput` / `exactInput`，授权 SwapExecutor；
-外部 LP 才使用 ERC20 → Permit2 → PositionManager 授权。Universal Router 与原始 V4 Quoter 不支持
-Cook 的交易 Hook，因此不部署，也不能作为 Cook 交易/报价入口。
-
-部署记录写入 `deployments/uniswap-v4/bsc-testnet.json`，包含 chain ID、部署者、owner、
-`contracts` 中每个合约的地址、实际链上 runtime hash、交易 hash 和区块，以及完整构造配置。
-顶层 `poolManager` / `poolManagerRuntimeHash` 可直接供 Cook 部署配置使用。
-重复运行会校验并复用记录；等待超时后重新运行会继续检查原交易。旧 schema 1 的单 PoolManager
-记录会自动升级为 schema 2，复用已部署的 PoolManager，仅补齐外围合约。更换部署者、字节码或
-外围构造配置需要指定新的输出文件。
-RPC URL 和私钥不会写入部署记录。
-
-当前 `deploy/config.yaml` 使用 BSC Testnet，Cook 配置的 `schemaVersion` 必须为 `2`。
-将部署记录的 `poolManager` 和 `poolManagerRuntimeHash` 填入 `v4`，确认两个手续费收款地址及 BNB 发行费后执行：
-
-```bash
-make deploy-core
-```
-
-完整 fork 验收使用 `make fork-test`（可指定 `DEPLOY_CONFIG`），复用 `deployments/uniswap-v4/bsc-testnet.json`，需要部署配置指定的 RPC/私钥以及 `.env` 的 `STOVE_TOKENS_API_URL`、`STOVE_API_KEY`、`STOVE_API_SECRET`；固定块状态需持续可读，可独立填写 `BSC_TESTNET_FORK_RPC_URL`。默认只用部署钱包已有 USDT 买入 2 股 TSLAs，不请求 USDC 报价；Stove 测试网当前不支持 USDC。本地注资和股票数量见部署 YAML 的 `forkTest`。日志、既有 V4 清单快照、Cook/Gateway 部署、资产登记和真实买入及数值证据保存到 `deployments/fork-test/<UTC timestamp-pid>/`。步骤与产物见[完整说明](docs/validation/fork-test-guide.md)。本地 fork 结果与公网部署记录分开；公网交付在真实部署核验前保持 `not_deployed`。
-
-BSC 主网的历史固定块回归使用 `make official-fork-test-archive`，需配置可读相应状态的 `BSC_ARCHIVE_RPC_URL`；该回归与 BSC Testnet 的最新块完整演练独立。
+`node script/v1-calibrate.mjs temp/cook-v1-run-…` 在同一 fork 的已对账块上扫描发行模板，保存 `calibration.json`。配置中的 FDV、tick 范围、粉尘、许可和维护参数属于测试候选。生产行情、签发、keeper、前端和官网发现的验收责任见矩阵。

@@ -1,0 +1,120 @@
+name: cook-fun-v1
+
+x-tools: &tools
+  image: ${COOK_V1_TOOLS_IMAGE:-cook-v1-tools:local}
+  build:
+    context: .
+    target: tools
+  working_dir: /cook
+
+services:
+  anvil:
+    <<: *tools
+    command: ["node", "script/v1-anvil.mjs"]
+    environment:
+      BSC_RPC_URL: ${BSC_RPC_URL:-}
+      COOK_V1_BIND: 0.0.0.0
+      COOK_V1_RPC_PORT: "8545"
+      COOK_V1_STATE: /data/chain.json
+    ports: ["127.0.0.1:${COOK_V1_RPC_PORT:-18545}:8545"]
+    volumes: [anvil-data:/data]
+    healthcheck:
+      test: ["CMD-SHELL", "cast rpc --rpc-url http://127.0.0.1:8545 anvil_metadata | jq -e '.chainId == 31337 and .forkedNetwork.chainId == 56 and .forkedNetwork.forkBlockNumber == 134631242' >/dev/null"]
+      interval: 3s
+      timeout: 2s
+      retries: 30
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16.6-alpine
+    environment:
+      POSTGRES_USER: graph
+      POSTGRES_DB: graph
+      POSTGRES_HOST_AUTH_METHOD: trust
+      POSTGRES_INITDB_ARGS: "--locale=C --encoding=UTF8"
+    volumes: [postgres-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "graph", "-d", "graph"]
+      interval: 3s
+      timeout: 2s
+      retries: 30
+    restart: unless-stopped
+
+  ipfs:
+    image: ipfs/kubo:v0.32.1
+    command: ["daemon", "--offline", "--migrate=true"]
+    ports: ["127.0.0.1:${COOK_V1_IPFS_PORT:-15001}:5001"]
+    volumes: [ipfs-data:/data/ipfs]
+    healthcheck:
+      test: ["CMD", "ipfs", "id"]
+      interval: 3s
+      timeout: 2s
+      retries: 30
+    restart: unless-stopped
+
+  graph:
+    image: graphprotocol/graph-node:v0.45.0
+    platform: linux/amd64
+    depends_on:
+      anvil: { condition: service_healthy }
+      postgres: { condition: service_healthy }
+      ipfs: { condition: service_healthy }
+    environment:
+      postgres_host: postgres
+      postgres_user: graph
+      postgres_pass: local-dev
+      postgres_db: graph
+      ipfs: ipfs:5001
+      ethereum: "bsc:http://anvil:8545"
+      GRAPH_LOG: info
+    ports:
+      - "127.0.0.1:${COOK_V1_GRAPH_PORT:-18000}:8000"
+      - "127.0.0.1:${COOK_V1_GRAPH_ADMIN_PORT:-18020}:8020"
+      - "127.0.0.1:${COOK_V1_GRAPH_STATUS_PORT:-18030}:8030"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/8030'"]
+      interval: 4s
+      timeout: 2s
+      retries: 30
+    restart: unless-stopped
+
+  tools:
+    <<: *tools
+    profiles: [tools]
+    network_mode: service:anvil
+    environment:
+      COOK_V1_COMPOSE: "1"
+      COOK_V1_RPC_PORT: "8545"
+    volumes: ["./temp:/cook/temp"]
+
+  ci:
+    <<: *tools
+    profiles: [tools]
+    network_mode: none
+    command: ["make", "ci-core"]
+
+  release:
+    <<: *tools
+    profiles: [tools]
+    volumes:
+      - ./deployment:/cook/deployment
+
+  release-graph:
+    build: { context: ., target: graph-release }
+    profiles: [tools]
+    network_mode: none
+    volumes: ["./deployment:/cook/deployment"]
+
+  mapping:
+    image: cook-v1-mapping:local
+    build:
+      context: .
+      target: mapping
+    platform: linux/amd64
+    profiles: [tools]
+    network_mode: none
+
+volumes:
+  anvil-data:
+  postgres-data:
+  ipfs-data:

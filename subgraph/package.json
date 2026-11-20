@@ -2,25 +2,23 @@
   "name": "@cook-protocol/subgraph",
   "version": "0.1.0",
   "private": true,
-  "description": "Standalone subgraph for COOK markets and the COOK AssetRegistry",
+  "description": "Cook.fun V1 native V4 markets and original-unit accounting",
   "license": "MIT",
   "engines": {
     "node": ">=20.18.1 <23"
   },
   "scripts": {
-    "prepare:manifest": "node scripts/render-manifest.mjs",
-    "codegen": "graph codegen subgraph.yaml",
-    "build": "graph build subgraph.yaml",
-    "test": "npm run test:config && npm run test:mappings",
-    "test:config": "node --test tests/*.test.mjs",
-    "test:mappings": "npm run prepare:fixture && graph codegen subgraph.fixture.yaml && graph test --version 0.6.0",
-    "check": "npm test && graph build subgraph.fixture.yaml --output-dir build/fixture",
-    "prepare:fixture": "node scripts/render-manifest.mjs --config tests/manifest.fixture.json --output subgraph.fixture.yaml"
+    "prepare:fixture": "node v1/render.mjs --mapping-fixture v1/subgraph.fixture.yaml",
+    "codegen": "cd v1 && gnd codegen subgraph.fixture.yaml --output-dir generated",
+    "build": "cd v1 && gnd build subgraph.fixture.yaml --output-dir build",
+    "test": "cd v1 && matchstick",
+    "check": "npm run prepare:fixture && npm run codegen && npm run build && npm test"
   },
   "devDependencies": {
-    "@graphprotocol/graph-cli": "0.98.1",
     "@graphprotocol/graph-ts": "0.38.2",
+    "assemblyscript": "0.19.23",
     "matchstick-as": "0.6.0",
+    "prettier": "3.6.2",
     "yaml": "2.9.1"
   }
 }

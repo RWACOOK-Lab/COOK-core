@@ -1,29 +1,23 @@
-.PHONY: toolchain deps verify-deps fmt lint build abi abi-check test official-fork-test official-fork-test-archive deploy-test deploy-core deploy-uni stove-assets stove-assets-unregister stove-verify anvil-smoke fork-test stove-fork-test stove-fork-test-all ci
+.PHONY: up down delete toolchain fmt lint build abi abi-check test subgraph-check fork-test reconcile deploy-plan ci ci-core
 
-NPM_CACHE ?= /tmp/cook-core-npm-cache
-DEPLOY_CONFIG ?= deploy/config.yaml
-UNI_DEPLOY_CONFIG ?= deploy/uniswap-v4.yaml
-STOVE_ASSETS_CONFIG ?= deploy/stove-assets.json
-STOVE_ASSETS_UNREGISTER_CONFIG ?= deploy/stove-assets-unregister.json
-STOVE_FORK_CONFIG ?= deploy/stove-fork.yaml
-STOVE_VERIFICATION_CONFIG ?= deploy/stove-verification.yaml
-STOVE_FIXTURE ?=
-STOVE_TICKER ?=
-QUICK_TRADE_CONFIG ?= deploy/quick-trade-testnet.yaml
+FORK_MODE ?= full
+RUN_DIR ?=
+DEPLOY_CONFIG ?=
+TOOLS = docker compose run --rm --no-deps -T
+WALLET1 = -e COOK_TEST_USER1_PRIVATE_KEY
+FORK_ENV = -e BSC_RPC_URL $(WALLET1) -e COOK_TEST_USER2_PRIVATE_KEY -e COOK_TEST_USER3_PRIVATE_KEY
+
+up:
+	docker compose up -d --build --wait
+
+down:
+	docker compose down --remove-orphans
+
+delete:
+	docker compose down -v --remove-orphans
 
 toolchain:
 	./tools/check-toolchain.sh
-
-deps:
-	@test -d lib/forge-std || forge install foundry-rs/forge-std@77041d2ce690e692d6e03cc812b57d1ddaa4d505 --no-git
-	@test -d lib/v4-core || forge install Uniswap/v4-core@e50237c43811bd9b526eff40f26772152a42daba --no-git
-	@test -d lib/v4-periphery || forge install Uniswap/v4-periphery@26dd1463283d171774d7dabb0de00c682333728d --no-git
-	@test -d lib/solmate || forge install transmissions11/solmate@c93f7716c9909175d45f6ef80a34a650e2d24e56 --no-git
-	@./tools/check-dependencies.sh
-	@npm ci --cache "$(NPM_CACHE)"
-
-verify-deps:
-	./tools/check-dependencies.sh
 
 fmt:
 	forge fmt --check
@@ -32,66 +26,92 @@ lint:
 	forge lint src --severity high --deny warnings --report-unused-suppressions
 
 build:
-	forge build --sizes --skip test
+	forge build src --sizes
 
 abi:
 	./tools/export-abis.sh
 
 abi-check:
-	bash ./tools/check-abis.sh
+	./tools/check-abis.sh
 
 test:
-	forge test --no-match-path 'test/fork/*' -vv
-	python3 -m unittest discover -s test -p '*_test.py'
-	npm run test:deploy
+	forge test --offline --summary
+	npm test
 
-official-fork-test:
-	forge test --match-path test/fork/OfficialDeploymentFork.t.sol --match-test test_bscLatestDeployment -vv
-
-official-fork-test-archive:
-	forge test --match-path test/fork/OfficialDeploymentFork.t.sol --match-test test_bscFixedDeployment -vv
-
-deploy-test:
-	npm run test:deploy
-
-deploy-core:
-	@set -a; . ./.env; set +a; node script/deploy-core.mjs --config "$(DEPLOY_CONFIG)"
-
-.PHONY: deploy-quick-trade-plan quick-trade-fork quick-trade-plan deploy-quick-trade
-quick-trade-plan:
-	@set -a; . ./.env; set +a; node script/deploy-quick-trade-configured.mjs --config "$(QUICK_TRADE_CONFIG)"
-
-deploy-quick-trade:
-	@set -a; . ./.env; set +a; node script/deploy-quick-trade-configured.mjs --config "$(QUICK_TRADE_CONFIG)" --broadcast
-
-deploy-quick-trade-plan:
-	@set -a; . ./.env; set +a; node script/deploy-quick-trade.mjs $(ARGS)
-
-quick-trade-fork:
-	@set -a; . ./.env; set +a; node script/quick-trade-fork.mjs $(ARGS)
-
-stove-verify:
-	@set -a; . ./.env; set +a; node script/verify-stove.mjs --config "$(STOVE_VERIFICATION_CONFIG)"
-
-deploy-uni:
-	@set -a; . ./.env; set +a; node script/deploy-uni.mjs --config "$(UNI_DEPLOY_CONFIG)"
-
-stove-assets:
-	@set -a; . ./.env; set +a; node script/register-stove-assets.mjs --config "$(STOVE_ASSETS_CONFIG)"
-
-stove-assets-unregister:
-	@set -a; . ./.env; set +a; node script/unregister-stove-assets.mjs --config "$(STOVE_ASSETS_UNREGISTER_CONFIG)"
-
-anvil-smoke:
-	./tools/anvil-smoke.sh
+subgraph-check:
+	$(TOOLS) --build mapping
 
 fork-test:
-	T02_DEPLOY_CONFIG="$(DEPLOY_CONFIG)" ./script/run-fork-test.sh
+	@set -eu; \
+	mode="$(FORK_MODE)"; run="$(RUN_DIR)"; \
+	case "$$mode" in \
+		full|routes|p09) test -z "$$run"; mkdir -p temp; run=$$(mktemp -d temp/cook-v1-run-XXXXXX); \
+			docker compose up -d --build --wait anvil ;; \
+		resume|retry) test -n "$$run"; docker compose up -d --no-recreate --wait anvil ;; \
+		*) echo "FORK_MODE must be full, routes, resume, retry or p09" >&2; exit 1 ;; \
+	esac; \
+	echo "Cook V1 fork evidence $$run"; \
+	if [ "$$mode" != retry ]; then $(TOOLS) $(FORK_ENV) tools node script/v1-fork.mjs "$$run" "$$mode"; fi; \
+	if [ "$$mode" = routes ] || [ "$$mode" = p09 ]; then exit 0; fi; \
+	if [ "$$mode" = retry ] && ! jq -e '.scope == "onchain"' "$$run/result.json" >/dev/null; then \
+		echo "Retry requires a completed on-chain stage. Preserve this run and see README for interrupted maintenance." >&2; exit 1; \
+	fi; \
+	docker compose up -d --no-recreate --wait graph; \
+	$(TOOLS) tools node script/v1-reconcile.mjs "$$run" --deploy; \
+	docker compose restart graph; \
+	docker compose up -d --no-recreate --wait graph; \
+	$(TOOLS) tools node script/v1-reconcile.mjs "$$run" --after-restart; \
+	$(TOOLS) $(WALLET1) tools node script/v1-replay.mjs "$$run"; \
+	$(TOOLS) tools node script/v1-reconcile.mjs "$$run" --complete
 
-stove-fork-test:
-	@set -a; . ./.env; set +a; node script/stove-fork-lifecycle.mjs --config "$(STOVE_FORK_CONFIG)" $(if $(STOVE_FIXTURE),--fixture "$(STOVE_FIXTURE)") $(if $(STOVE_TICKER),--ticker "$(STOVE_TICKER)")
+reconcile:
+	$(TOOLS) tools node script/v1-reconcile.mjs "$(RUN_DIR)" --check
 
-stove-fork-test-all:
-	@set -a; . ./.env; set +a; node script/stove-fork-lifecycle.mjs --config "$(STOVE_FORK_CONFIG)" --all $(if $(STOVE_FIXTURE),--fixture "$(STOVE_FIXTURE)") $(if $(STOVE_TICKER),--ticker "$(STOVE_TICKER)")
+deploy-plan:
+	@test -f "$(DEPLOY_CONFIG)" || { echo "Set DEPLOY_CONFIG to an explicit V1 deployment YAML" >&2; exit 1; }
+	$(TOOLS) -v "$(abspath $(DEPLOY_CONFIG)):/cook/deployment-plan.yaml:ro" tools node script/v1-deploy-plan.mjs /cook/deployment-plan.yaml
 
-ci: toolchain deps fmt lint build abi-check test anvil-smoke
+ci:
+	$(TOOLS) --build ci
+	$(MAKE) subgraph-check
+
+ci-core: toolchain verify-deps fmt lint build abi-check test
+
+include tools/dependencies.mk
+
+# Public release commands are independent of the local fork/indexer containers.
+RELEASE_ENV = -e COOK_CHAIN_ID -e COOK_GRAPH_NETWORK -e COOK_RPC_URL -e BSC_RPC_URL -e BSC_TESTNET_RPC_URL
+RELEASE_CONFIG ?= deployment/settings.local.yaml
+.PHONY: deploy-check deploy-preview deploy subgraph-render subgraph-release-build
+deploy-check:
+	$(TOOLS) --build $(RELEASE_ENV) release node script/v1-deploy.mjs --check --config "$(RELEASE_CONFIG)"
+
+deploy-preview:
+	$(TOOLS) --build $(RELEASE_ENV) release node script/v1-deploy.mjs --config "$(RELEASE_CONFIG)"
+
+deploy:
+	$(TOOLS) --build $(RELEASE_ENV) -e COOK_DEPLOYER_PRIVATE_KEY release node script/v1-deploy.mjs --broadcast --config "$(RELEASE_CONFIG)"
+
+subgraph-render:
+	$(TOOLS) --build -e COOK_CHAIN_ID -v "$(CURDIR)/subgraph/v1:/cook/subgraph/v1" release-graph node subgraph/v1/render.mjs
+
+subgraph-release-build:
+	$(TOOLS) --build -e COOK_CHAIN_ID release-graph sh -ec 'node subgraph/v1/render.mjs; cd subgraph/v1; export PATH="/cook/subgraph/node_modules/.bin:$$PATH" npm_config_offline=true; gnd codegen subgraph.yaml --output-dir generated; gnd build subgraph.yaml --output-dir "/cook/deployment/$$COOK_CHAIN_ID/subgraph"; cd /cook; node subgraph/v1/goldsky.mjs'
+
+ROUTE_CONFIG ?= deployment/route.local.yaml
+ROUTE_FIXTURE ?= demo
+ROUTE_ROUND ?= round-1
+TESTNET_ROUTE = node script/v1-testnet-route.mjs --config "$(ROUTE_CONFIG)" --fixture "$(ROUTE_FIXTURE)" --round "$(ROUTE_ROUND)"
+CHAPEL_ENV = -e COOK_CHAIN_ID -e COOK_GRAPH_NETWORK -e COOK_RPC_URL -e BSC_TESTNET_RPC_URL
+.PHONY: testnet-router-prepare testnet-route-setup testnet-route-quote testnet-route-trade
+testnet-router-prepare:
+	$(TOOLS) --build release node script/v1-testnet-route.mjs prepare-router
+
+testnet-route-setup:
+	$(TOOLS) --build $(CHAPEL_ENV) -e COOK_TEST_USER1_PRIVATE_KEY release $(TESTNET_ROUTE) setup --broadcast
+
+testnet-route-quote:
+	$(TOOLS) --build $(CHAPEL_ENV) release $(TESTNET_ROUTE) roundtrip
+
+testnet-route-trade:
+	$(TOOLS) --build $(CHAPEL_ENV) -e COOK_TEST_USER1_PRIVATE_KEY release $(TESTNET_ROUTE) roundtrip --broadcast

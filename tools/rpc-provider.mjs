@@ -1,5 +1,5 @@
 import { FetchRequest, JsonRpcProvider } from "ethers";
-import { EnvHttpProxyAgent, fetch } from "undici";
+import { Agent, EnvHttpProxyAgent, fetch } from "undici";
 
 export function normalizeRpcTimeout(value = 30_000) {
     if (!Number.isSafeInteger(value) || value < 1 || value > 2_147_483_647) {
@@ -23,10 +23,14 @@ export class RpcProvider extends JsonRpcProvider {
         if (endpoint.protocol !== "http:" && endpoint.protocol !== "https:") {
             throw new Error(`${rpcUrlEnv} must be a valid HTTP(S) URL`);
         }
+        if (config.loopbackOnly && (endpoint.protocol !== "http:" || endpoint.hostname !== "127.0.0.1"
+            || endpoint.username || endpoint.password)) {
+            throw new Error(`${rpcUrlEnv} must be a direct HTTP loopback endpoint`);
+        }
 
         let dispatcher;
         try {
-            dispatcher = new EnvHttpProxyAgent();
+            dispatcher = config.loopbackOnly ? new Agent() : new EnvHttpProxyAgent();
         } catch {
             throw new Error("Invalid HTTP_PROXY or HTTPS_PROXY configuration");
         }

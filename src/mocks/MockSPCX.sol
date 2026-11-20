@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.26;
 
-/// @notice Test-only paired asset. It deliberately supports configurable decimals
-/// so the P0 matrix does not accidentally assume every Stove asset has 18 decimals.
+/// @notice Test-only stock with configurable decimals for launch validation.
 contract MockSPCX {
     string public name;
     string public symbol;

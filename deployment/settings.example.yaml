@@ -1,0 +1,26 @@
+# Copy to deployment/settings.local.yaml. Use the actual chain ID also set in .env.
+chainId: 97
+# Fill these five public addresses before planning or signing.
+deployer:
+issuanceRecipient:
+tradeRecipient:
+quoteManager:
+quoteSigner:
+nativeIssuanceFee: "10000000000000000" # 0.01 BNB, in wei; explicit 0 is valid
+confirmations: 3
+maxHarvestBatch: 8
+# Test candidates only; explicitly review economics before a mainnet release.
+template:
+  tickSpacing: 60
+  widthTicks: 60000
+  minStartTick: -300000
+  maxStartTick: 120000
+  maxPriceDeviationBps: 61
+  minInventory: "1000000000000000000"
+  minLiquidity: "1"
+  maxDust: "100000000000000"
+# For other chains only, pin all three dependencies from a trusted deployment:
+# dependencies:
+#   poolManager: { address: "0x...", runtimeHash: "0x..." }
+#   positionManager: { address: "0x...", runtimeHash: "0x..." }
+#   permit2: { address: "0x...", runtimeHash: "0x..." }

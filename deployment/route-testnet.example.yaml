@@ -1,0 +1,21 @@
+# Copy to deployment/route.local.yaml. All token amounts below are raw 18-decimal units.
+trader: "" # address belonging to COOK_TEST_USER1_PRIVATE_KEY
+usdt: "0x09671802cc9bbf6402f2e7a07b220aa7b43d8c91" # Chapel test USDT used by the historical test setup
+# Set these to exercise an existing launch; omitted values create one test stock / Cook MEME.
+stock: ""
+meme: ""
+# Optional existing Universal Router 2.1.1 / V4Quoter. Each needs an independently pinned
+# address and runtimeHash; they must use the same PoolManager and Router must use its Permit2.
+router:
+quoter:
+upstreamFee: 3000
+tickSpacing: 60
+# Test-only fallback for a missing USDT/stock pool. 1 stock = 1 USDT at initial price.
+# Set false to require existing active liquidity. LP NFT belongs to trader.
+seedAtParity: true
+seedLiquidity: "10000000000000000000"
+maxSeedPerToken: "350000000000000000"
+launchSqrtPriceX96: "79228162514264337593543950"
+buyAmount: "1000000000000000" # 0.001 test USDT; sell half of the actual MEME received
+slippageBps: 100
+confirmations: 3

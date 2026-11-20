@@ -112,3 +112,34 @@ test("RPC timeout configuration rejects invalid values", () => {
     }
     assert.throws(() => createRpcProvider({ rpcUrl: "wss://rpc.invalid/test-api-key" }), /HTTP\(S\) URL/);
 });
+
+test("local signing transport rejects redirects and bypasses an environment proxy", { timeout: 3000 }, async (t) => {
+    isolateProxyEnvironment(t);
+    let redirected = 0;
+    const sink = createServer((_request, response) => { ++redirected; response.end(); });
+    sink.listen(0, "127.0.0.1");
+    await once(sink, "listening");
+    process.env.HTTP_PROXY = `http://127.0.0.1:${sink.address().port}`;
+    const server = createServer(async (request, response) => {
+        let body = "";
+        for await (const chunk of request) body += chunk;
+        const payload = JSON.parse(body);
+        if (payload.method === "eth_chainId") {
+            response.setHeader("Content-Type", "application/json");
+            response.end(JSON.stringify({ jsonrpc: "2.0", id: payload.id, result: "0x7a69" }));
+            return;
+        }
+        response.writeHead(307, { Location: `http://127.0.0.1:${sink.address().port}` });
+        response.end();
+    });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    t.after(() => { sink.closeAllConnections(); server.closeAllConnections(); sink.close(); server.close(); });
+    assert.throws(() => createRpcProvider({ rpcUrl: "http://localhost:8545", loopbackOnly: true }), /loopback/);
+    const rpc = createRpcProvider({ rpcUrl: `http://127.0.0.1:${server.address().port}`, loopbackOnly: true }, { batchMaxCount: 1 });
+    try {
+        assert.equal((await rpc.getNetwork()).chainId, 31337n);
+        await assert.rejects(rpc.send("eth_sendRawTransaction", ["0x1234"]), /RPC request failed/);
+        assert.equal(redirected, 0);
+    } finally { await rpc.destroy(); }
+});
