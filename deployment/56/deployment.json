@@ -1,0 +1,83 @@
+{
+  "status": "complete",
+  "chainId": 56,
+  "graphNetwork": "bsc",
+  "configHash": "0x17fb042e2db9e0d5c5fcbe4454a764c5f7b78b90234606521abb8990d5920f1c",
+  "deployer": "0x502Fd2374142d93F3d3039575548719f63B2998E",
+  "policy": "0xE9F786f649b184E369DDC0002a519ca8F7E78f70",
+  "factory": "0x89e46aE83Ae1bc5365E5F013eF2470cFD0A87574",
+  "vault": "0x39606Ea61D375fDA3076a0224746D4362eEF422A",
+  "poolManager": "0x28e2Ea090877bF75740558f6BFB36A5ffeE9e9dF",
+  "positionManager": "0x7A4a5c919aE2541AeD11041A1AEeE68f1287f95b",
+  "permit2": "0x000000000022D473030F116dDEE9F6B43aC78BA3",
+  "blockNumber": 135041005,
+  "blockHash": "0x7001b9359a83237703a9e0f1c59b1c67ab9402807421636e62b10d87504b09b2",
+  "policyStartBlock": 135040985,
+  "transactions": {
+    "policy": {
+      "address": "0xE9F786f649b184E369DDC0002a519ca8F7E78f70",
+      "nonce": 30,
+      "hash": "0x37000ec563df4bf37efbee5c62e9ccfb0a185656e1960180de9189fb45c74917",
+      "blockNumber": 135040985,
+      "blockHash": "0x9f32dad8d721189b0894d8c0cf33f83654fb5f1de292d09479e50d3f3a943d5f"
+    },
+    "factory": {
+      "address": "0x89e46aE83Ae1bc5365E5F013eF2470cFD0A87574",
+      "nonce": 31,
+      "hash": "0x556619be1f2c6f873a5cb2b7f4bd3e67beb92786a83b6ee86e5882ddb88690f3",
+      "blockNumber": 135041005,
+      "blockHash": "0x7001b9359a83237703a9e0f1c59b1c67ab9402807421636e62b10d87504b09b2"
+    }
+  },
+  "dependencies": {
+    "poolManager": {
+      "address": "0x28e2Ea090877bF75740558f6BFB36A5ffeE9e9dF",
+      "runtimeHash": "0x48752321ee7abf0d2a17c30679df9a1ddd14dc75d28b26e2509b76396145a005"
+    },
+    "positionManager": {
+      "address": "0x7A4a5c919aE2541AeD11041A1AEeE68f1287f95b",
+      "runtimeHash": "0x07867576e9a6a0fdcead21a487dce04eae6161fb350edc8c56954c09fa015ef0"
+    },
+    "permit2": {
+      "address": "0x000000000022D473030F116dDEE9F6B43aC78BA3",
+      "runtimeHash": "0x48774d936722dd7002887f307f58bcddb3eeabad39149e7dcb5c08e4ebe3310f"
+    }
+  },
+  "settings": {
+    "chainId": 56,
+    "nativeIssuanceFee": "10000000000000000",
+    "maxHarvestBatch": 8,
+    "template": {
+      "tickSpacing": 60,
+      "widthTicks": 60000,
+      "minStartTick": -300000,
+      "maxStartTick": 120000,
+      "maxPriceDeviationBps": 61,
+      "minInventory": "1000000000000000000",
+      "minLiquidity": "1",
+      "maxDust": "100000000000000"
+    },
+    "deployer": "0x502Fd2374142d93F3d3039575548719f63B2998E",
+    "poolManager": "0x28e2Ea090877bF75740558f6BFB36A5ffeE9e9dF",
+    "positionManager": "0x7A4a5c919aE2541AeD11041A1AEeE68f1287f95b",
+    "issuanceRecipient": "0x96d66965c806a7d5bBE6D3b88Ae21a8C4092ff03",
+    "tradeRecipient": "0xA0a1ADf7A497643Ab02cd5270a12CE29032d2Bf0",
+    "quoteManager": "0x9Ff804DCF24BDa6119F448Ff75C42bd30C0d61aF",
+    "quoteSigner": "0xDB05d3058747b7FC59a685F244d35ac80F4F9a11"
+  },
+  "runtimeHashes": {
+    "policy": "0x9d5005d55332df0c9812d96ab74ff489be1bede6ccc6e9fd79acc5c1b4d6231d",
+    "factory": "0x50f27906f125c251567e6e954ace45f6fb97c0ee69a3ca948ccf6474822262b3",
+    "vault": "0x8d93d8aa5d607fa43d641b8815bc1e4d0e5c86bc649d135a3add6e8ed7deae5b"
+  },
+  "externalContracts": {
+    "stoveGateway": {
+      "address": "0xB168fB11f4293426aCD5079374545D3D1B2F5d8e",
+      "router": "0x3ad52C80582A5af5A2A36D570Bcb2D751329b699",
+      "startBlock": 130029577,
+      "creationTxHash": "0x40456f5f0f985bb2f2119b7156c211b656f9987fa297fe9c8517e592e3659315",
+      "creationBlockHash": "0x4e07ec68fb495e0684095a4c6b10d80c824d832d7694b3d03bbdeaf1f20eb5e9",
+      "runtimeHash": "0x286187d1f3c00521f3d1dfa71dfc3529bff4183186236e1add46401fde833554"
+    }
+  }
+}
