@@ -1,16 +1,16 @@
 # Cook.fun V1 subgraph
 
-公共发布从 `deployment/<chainId>/deployment.json` 读取地址、区块和 Goldsky 网络名。Factory、Vault、PoolManager 从 Factory 创建块开始；Policy 使用自己的部署块。已有 fork 清单若只有 `blockNumber`，沿用该起始块。本地 BSC fork 的 Graph 网络别名是 `bsc`，数据上下文的 chain ID 是 31337。
+Public releases read contract addresses, block numbers, and the Goldsky network name from `deployment/<chainId>/deployment.json`. The Factory, Vault, and PoolManager data sources start at the Factory creation block. The Policy data source starts at its own deployment block. Existing fork manifests that provide only `blockNumber` use that value as the start block. The local BSC fork uses the Graph network alias `bsc` and chain ID 31337 in the data source context.
 
-在根目录设置 `.env` 的 `COOK_CHAIN_ID` 后，`make subgraph-render` 可查看工作区生成的 `subgraph/v1/subgraph.yaml`。`make subgraph-release-build` 在独立容器内重新渲染相应链的 manifest，导出可交给 Goldsky 的 `deployment/<chainId>/subgraph/`。测试网用 `chapel`，主网用 `bsc`。[公共发布步骤](../../deployment/README.md)
+Set `COOK_CHAIN_ID` in the root `.env` and run `make subgraph-render` to generate `subgraph/v1/subgraph.yaml` for inspection. `make subgraph-release-build` renders the selected chain's manifest in a separate container and exports the Goldsky-ready package to `deployment/<chainId>/subgraph/`. Use `chapel` for testnet and `bsc` for mainnet. [Public release instructions](../../deployment/README.md)
 
 ```sh
 make subgraph-check
 ```
 
-容器用 Graph Node Dev `gnd` v0.45.0、AssemblyScript 0.19.23 和 Linux amd64 Matchstick 0.6.0。凭据只用于实际 fork 相关进程，映射容器可断网执行。
+The container uses Graph Node Dev `gnd` v0.45.0, AssemblyScript 0.19.23, and Linux amd64 Matchstick 0.6.0. Only processes that interact with the live fork need credentials. The mapping container can run with networking disabled.
 
-在具备同版本工具的宿主手工检查实际部署时，可从仓库根目录执行以下命令。生成文件位于 `subgraph/v1/`。
+To inspect an actual deployment manually, run the following commands from the repository root on a host with matching tool versions. Generated files go under `subgraph/v1/`.
 
 ```sh
 node subgraph/v1/render.mjs temp/cook-v1-run-…/deployment.json
@@ -20,17 +20,17 @@ gnd codegen subgraph.yaml --output-dir generated
 gnd build subgraph.yaml --output-dir build
 ```
 
-[四方对账查询](reconcile.graphql)以确定的 `_meta.block.hash` 锁定所有实体。验收器按实体 ID 遍历每个集合，每页最多 1,000 条。它逐条核对日志身份、台账明细及 TWAB 检查点，并与 RPC 同块角色和权重比较。直接调用 Factory 创建的项目同样包含完整链上参数。诸如 FDV 的链外估值来源由集成层填写。
+The [four-way reconciliation queries](reconcile.graphql) pin all entities to a specified `_meta.block.hash`. The verifier paginates each collection by entity ID, with up to 1,000 records per page. It checks each log's identity, ledger entries, and TWAB checkpoints, then compares roles and weights against RPC state at the same block. Projects created directly through the Factory also carry the full on-chain parameters. The integration layer supplies off-chain valuation data such as FDV.
 
-- `LaunchCreated` 保存有序 `Launch.stocks`，并为动态 Token 模板播种构造 mint，模板跳过创建交易的对应 mint Transfer，按日志处理后续入仓、首买、领取和转账。供应和累计销毁由 `MemeBurned` 单独推进。
-- `PoolRegistered` 播种初始原仓位 L。PoolManager `Swap` 决定池成交量、价格和活跃 L。后续 `ModifyLiquidity` 更新当前 tick 内的活跃 L，`CompoundExecuted` 更新原 NFT L。
-- `FeesHarvested` 累计真实两币到账，`RevenueAllocated` 记录分配增量、舍入和各用途预算。资金支出由付款、复投、回购事件扣减。直接转金库余额以同块 RPC 的 `assetBacking` 为准。
-- 按池查询原生 stock 单位和项目汇总的 MEME 单位。美元成交额默认空，交给成交时点的链外地址级行情估值。保留交易时间、块哈希、发起官方调用的 `sender` 与 log index。
-- `Holder` 和 `RewardCheckpoint` 支持按时点复核；成熟、预计、已领和预算分别查询。精确历史可领数可用同块 `CookV1Policy.dividendClaimable` 复核。
+- `LaunchCreated` stores the ordered `Launch.stocks` and seeds the constructor mint for the dynamic Token template. The template skips the corresponding mint Transfer in the creation transaction and processes subsequent deposits into the position, the initial buy, claims, and transfers in log order. `MemeBurned` updates supply and cumulative burns separately.
+- `PoolRegistered` seeds the original position's initial liquidity L. PoolManager `Swap` events determine pool volume, price, and active liquidity. Subsequent `ModifyLiquidity` events update active L at the current tick. `CompoundExecuted` updates the original NFT's liquidity.
+- `FeesHarvested` accumulates the actual amounts received in both currencies. `RevenueAllocated` records allocation increments, rounding balances, and budgets by purpose. Payout, compounding, and buyback events deduct spending. Use the same-block RPC value of `assetBacking` to account for direct transfers to the Vault.
+- Query raw stock token units for each pool and raw MEME units aggregated by project. USD volume defaults to null. The integration can estimate it from off-chain prices keyed by token address at the time of each trade. The index retains the timestamp, block hash, `sender` of the official call, and log index.
+- `Holder` and `RewardCheckpoint` support point-in-time verification. Query matured, projected, and claimed rewards and budgets separately. To verify an exact historical claimable amount, read `CookV1Policy.dividendClaimable` at the same block.
 
-## 卖单历史
+## Sell History
 
-`sellCount` 统计 `isBuy: false` 且 MEME 侧原始 delta 小于零的 Swap。MEME 为 `currency0` 时筛选 `amount0_lt`，为 `currency1` 时筛选 `amount1_lt`。下面在同一块读取池的计数和最近 100 条卖单。`$pool` 为池 ID，`$meme` 为该池的 `launch.id`。
+`sellCount` counts swaps with `isBuy: false` and a negative raw delta on the MEME side. Filter by `amount0_lt` if MEME is `currency0`, or `amount1_lt` if MEME is `currency1`. The query below reads the pool counts and the latest 100 sells at the same block. `$pool` is the pool ID, and `$meme` is the pool's `launch.id`.
 
 ```graphql
 query PoolSells($pool: Bytes!, $meme: Bytes!, $hash: Bytes!) {
@@ -59,13 +59,13 @@ query PoolSells($pool: Bytes!, $meme: Bytes!, $hash: Bytes!) {
 }
 ```
 
-`swapCount` 统计该池索引到的所有原生 Swap，包括 `amount0` 和 `amount1` 均为零的事件。双零事件仍写入历史并更新价格、tick 和活跃 L，成交量及买卖计数保持原值。
+`swapCount` includes every native Swap event indexed for the pool, including events where both `amount0` and `amount1` are zero. The index records these zero-amount swaps in the history and updates price, tick, and active L. Trade volume and the buy and sell counts stay the same.
 
-## Stove 股票申购与赎回
+## Stove Stock Token Minting and Redemption
 
-链 56 和 97 的新发布版本自动加上静态 `CookStoveGateway` 数据源，按登记表分别从创建块 `130029577` 和 `137170160` 回补。Cook 各数据源继续使用各自原起始块。本地 31337 和其他未登记链只启用 Cook 数据源。`make subgraph-check` 使用独立的 Chapel 编译夹具生成 Gateway bindings。
+New releases on chains 56 and 97 automatically add a static `CookStoveGateway` data source and backfill from the registered creation blocks, `130029577` and `137170160`, respectively. Cook data sources retain their original start blocks. Local chain 31337 and other unregistered chains enable only the Cook data sources. `make subgraph-check` generates gateway bindings using a separate Chapel build fixture.
 
-`StoveTrade` 由 Gateway 的 `TradeExecuted` 写入。按事件的 `caller` 查找调用钱包，合约钱包也适用。ID 由块哈希、交易哈希和日志序号组成，同一交易可以有多条成交。以下查询接受任一方向，`isBuy` 填 `true` 查 mint，填 `false` 查 redeem。
+The gateway's `TradeExecuted` event populates `StoveTrade`. Query the event's `caller` to find activity for either an externally owned or contract wallet. The ID combines the block hash, transaction hash, and log index. A transaction can contain multiple trades. The query accepts both directions. Set `isBuy` to `true` for mints and `false` for redemptions.
 
 ```graphql
 query StoveTradesByCaller($caller: Bytes!, $isBuy: Boolean!) {
@@ -95,14 +95,14 @@ query StoveTradesByCaller($caller: Bytes!, $isBuy: Boolean!) {
 }
 ```
 
-变量示例为 `{"caller":"0x0000000000000000000000000000000000000001","isBuy":true}`，将示例地址换成目标钱包。
+Example variables are `{"caller":"0x0000000000000000000000000000000000000001","isBuy":true}`. Replace the example address with the target wallet.
 
-| 方向 | 结算币与结算额 | 股票量 |
+| Direction | Settlement token and amount | Stock token amount |
 | --- | --- | --- |
-| Mint | `inputToken` 的 `amountInSpent` | `amountOutReceived` |
-| Redeem | `outputToken` 的 `amountOutReceived` | `amountInSpent` |
+| Mint | `amountInSpent` of `inputToken` | `amountOutReceived` |
+| Redeem | `amountOutReceived` of `outputToken` | `amountInSpent` |
 
-金额均为链上的原始整数，退款始终以 `inputToken` 计。按地址识别币种，再按各自 decimals 显示。`TradeExecuted` 提供实付、实收与退款，ABI 中缺少独立的 Stove 手续费字段。Cook 的成交量和台账继续由各自的 PoolManager、Vault 等事件驱动。
+All amounts use raw on-chain integers. Refunds are always denominated in `inputToken`. Identify each token by address and use its decimals for display. `TradeExecuted` reports the amounts spent, received, and refunded. The ABI has no separate Stove fee field. Cook volume and ledgers continue to use events from their own PoolManager, Vault, and other contracts.
 
 ```graphql
 query StoveGatewayStatus($gateway: Bytes!) {
@@ -123,4 +123,4 @@ query StoveGatewayStatus($gateway: Bytes!) {
 }
 ```
 
-主网变量为 `{"gateway":"0xb168fb11f4293426acd5079374545d3d1b2f5d8e"}`，测试网变量为 `{"gateway":"0xbefc4f4e5cced427d883ffbc9bec1d0641e5ce69"}`。删去 `supported` 筛选可查历史资产，两项金额分别累计每种结算币的 mint 实付和 redeem 实收。`stoveGatewayChanges` 按日志保存白名单、所有权、暂停和恢复变更。[公共登记表](../../deployment/stove-gateways.json)
+Use `{"gateway":"0xb168fb11f4293426acd5079374545d3d1b2f5d8e"}` on mainnet and `{"gateway":"0xbefc4f4e5cced427d883ffbc9bec1d0641e5ce69"}` on testnet. Remove the `supported` filter to query historical assets. The two amount fields track the cumulative amounts spent on mints and received from redemptions per settlement token. `stoveGatewayChanges` records allowlist, ownership, pause, and resume changes by log. [Public registry](../../deployment/stove-gateways.json)

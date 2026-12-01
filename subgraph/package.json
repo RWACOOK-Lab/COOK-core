@@ -1,5 +1,5 @@
 {
-  "name": "@cook-protocol/subgraph",
+  "name": "@rwacook/subgraph",
   "version": "0.1.0",
   "private": true,
   "description": "Cook.fun V1 native V4 markets and original-unit accounting",

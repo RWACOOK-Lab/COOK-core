@@ -1,16 +1,16 @@
 # Cook.fun V1 ABI
 
-`CookV1Factory.json`、`CookV1Token.json`、`CookV1Vault.json` 和 `CookV1Policy.json` 供前后端与索引共用。发行参数、价格编码、许可和账务约定见 [V1 集成文档](../docs/integration/cook-fun-v1.md)。
+The frontend, backend, and indexer share `CookV1Factory.json`, `CookV1Token.json`, `CookV1Vault.json`, and `CookV1Policy.json`. The [V1 product requirements](../docs/Cook_fun_PRD_v1.0_2026-11-20.md) cover launch parameters, price encoding, permits, and accounting rules.
 
 ```sh
 make abi
 make abi-check
 ```
 
-官方 PoolManager ABI 位于 [subgraph/abis/PoolManager.json](../subgraph/abis/PoolManager.json)。旧市场查询和领取方法及 ABI 提取命令见 [历史部署说明](../docs/validation/legacy-deployments.md)。
+The [official PoolManager ABI](../subgraph/abis/PoolManager.json) is also checked in.
 
-独立的 Stove 股票申赎使用 [CookStoveGateway.json](CookStoveGateway.json) 和 [IStoveRouter.json](IStoveRouter.json)，同样由 `make abi` 导出。[Gateway 地址与调用方式](../src/stove/README.md)
+The standalone Stove gateway for minting and redeeming stock tokens uses [CookStoveGateway.json](CookStoveGateway.json) and [IStoveRouter.json](IStoveRouter.json). `make abi` exports both files. [Gateway addresses and usage](../src/stove/README.md)
 
-含 `stocks` 的 `LaunchCreated` 采用新的事件 topic，仅用于采用新 Factory ABI 的部署及索引。清理前 V1 部署的原始 ABI 可以用 `git show ec908aec84c4044ae44996b51d1085e64b5906c6:abi/CookV1Factory.json` 取回，对应旧 manifest 为同提交的 `subgraph/v1/subgraph.template.yaml`。
+`LaunchCreated` with the `stocks` field has a new event topic. Use it for deployments and indexes that use the new Factory ABI. To retrieve the original ABI for V1 deployments before the cleanup, run `git show ec908aec84c4044ae44996b51d1085e64b5906c6:abi/CookV1Factory.json`. The matching manifest is `subgraph/v1/subgraph.template.yaml` at the same commit.
 
-上一轮报告中的 `make reconcile` 使用该提交的验收器和对应旧索引。新版验收器要求本轮的回滚场景清单、回执格式及事件绑定。保留旧运行目录，可通过 `git archive ec908aec84c4044ae44996b51d1085e64b5906c6` 导出对应工具另行复核。
+The previous round's `make reconcile` used the verifier and index from that commit. The current verifier requires the current round's revert scenario list, receipt format, and event bindings. Keep the older run directories and use `git archive ec908aec84c4044ae44996b51d1085e64b5906c6` to export the matching tools for verification.

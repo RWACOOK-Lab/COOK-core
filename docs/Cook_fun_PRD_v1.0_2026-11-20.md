@@ -1,227 +1,227 @@
-# Cook.fun 产品需求文档
+# Cook.fun Product Requirements
 
-## 文档信息
+## Document Status
 
-**状态：V1 产品规则已定稿，可据此编写实施计划。** 第 20.2 节列出上线前须完成的参数校准、目标链验证和部署配置。
+**The V1 product rules are final and ready for implementation planning.** Section 20.2 lists the parameter calibration, target chain verification, and deployment configuration required before launch.
 
-创建者从 2,100 万、10 亿、100 亿枚中选择 MEME 的初始发行量，并绑定一到两种 18 位小数的 stock 作为报价资产。交易在 BSC 官方 Uniswap V4 的无 Hook 原生池中进行。初始发行库存直接进入最终交易池，发行 LP 本金永久锁定。Cook 分配自有发行 LP 实收收益，包括交易手续费和经 V4 池捐赠分得的份额。其中平台固定获得 10%，20% 进入原发行仓位的复投预算，剩余 70% 由创建者分配给持有人分红、回购和 Dev 奖励。
+Creators choose an initial MEME supply of 21 million, 1 billion, or 10 billion tokens and bind one or two 18-decimal stock tokens as quote assets. Trading takes place in hookless pools on the official Uniswap V4 deployment on BSC. The initial launch inventory goes directly into the final trading pools, and the principal in the launch LP positions stays locked permanently. Cook allocates the proceeds actually received by its own launch positions, including trading fees and their share of donations to V4 pools. The platform receives a fixed 10%, and 20% goes to compounding in the original launch positions. The creator allocates the remaining 70% to holder dividends, buybacks, and Dev rewards.
 
-持有人自行领取分红；回购由独立入口公开触发，受到每池 6 小时冷却、单笔最多一个池、单次最多当前回购预算 10%、最小金额与签名报价的共同约束。
+Holders claim dividends themselves. Anyone can trigger a buyback through a separate entry point. Buybacks require a signed quote and a minimum amount and are limited to one pool per transaction, a six-hour cooldown per pool, and at most 10% of the current buyback budget per execution.
 
-## 1 产品目标与范围
+## 1 Product Goals and Scope
 
-### 1.1 产品目标
+### 1.1 Product Goals
 
-1. 用户以模板化方式创建 MEME，无需自行编写 Hook、交易路由或分红逻辑。
-2. 一个 MEME 可以绑定一到两种报价资产，并在一笔创建交易中完成全部发行池初始化和库存注入。
-3. MEME 从第一笔交易起即在原生 Uniswap 池交易，发行与交易使用同一市场。
-4. 永久锁定发行 LP 本金，将发行 LP 实收收益用于平台、长期流动性、持有人、销毁和 Dev。
-5. 普通买卖保持 Uniswap 原生兼容性，收益处理与用户 swap 分开执行。
-6. 用少量共享合约与按池隔离的账本服务全部 MEME，避免每个项目部署完整的独立系统。
+1. Let users launch MEME tokens from templates without writing hooks, trade routing, or dividend logic.
+2. Allow one or two quote assets per MEME and initialize and seed all launch pools in one creation transaction.
+3. Use native Uniswap pools from the first trade, with the same markets for launch and trading.
+4. Permanently lock the principal of the launch LP positions and allocate their actual proceeds to the platform, long-term liquidity, holders, burns, and Dev rewards.
+5. Preserve native Uniswap compatibility for ordinary trades and process proceeds separately from user swaps.
+6. Serve all MEME tokens through a small set of shared contracts with per-pool ledgers.
 
-### 1.2 V1 功能范围
+### 1.2 V1 Features
 
-| 领域 | V1 范围 |
+| Area | V1 scope |
 | --- | --- |
-| 发行 | 发行量三选一，一次 mint，创建者预留为零，绑定一到两种 18 位小数的 stock |
-| 交易 | 官方 Uniswap V4 无 Hook 池；支持原生路由组合 |
-| 托管 | 永久持有发行仓位，只收手续费和增加原仓位流动性 |
-| 分账 | 固定平台 10%、LP 20%，其余 70% 在分红、回购、Dev 间配置 |
-| 分红 | 用户自行开启、关闭或重新开启资格，按开启期间的钱包持仓时间计权，自行领取 stock 奖励 |
-| 复投 | 已分账两币余额自然配对，追加到原发行仓位 |
-| 回购 | 独立公开入口、真实 stock 换 MEME、随后 burn |
-| 后端 | 价格参考、发行预览、索引、公开报价与维护状态 |
-| 展示 | 发行详情、双池数据、收益面板、公开回购与复投记录 |
+| Launch | One of three supply tiers, a single mint, zero creator reserve, and one or two 18-decimal stock tokens |
+| Trading | Hookless pools on official Uniswap V4, with support for composing native routes |
+| Custody | Permanent custody of launch positions, with fee collection and increases to original position liquidity as the only supported operations |
+| Allocation | Fixed shares of 10% for the platform and 20% for LP, with the remaining 70% allocated among dividends, buybacks, and Dev rewards |
+| Dividends | Users can enable, disable, or re-enable eligibility, accrue weight based on wallet holdings over eligible periods, and claim stock rewards themselves |
+| Compounding | Pair the allocated balances of both tokens and add them to the original launch position |
+| Buybacks | Separate public entry point that swaps actual stock for MEME and burns the acquired MEME |
+| Backend | Reference prices, launch previews, indexing, public quotes, and maintenance status |
+| Display | Launch details, data for both pools, a rewards dashboard, and public buyback and compounding history |
 
-### 1.3 范围边界
+### 1.3 Scope Boundaries
 
-V1 不采用篮子代币、多资产自定义 AMM、Uniswap Hook、MEME 转账税、毕业迁移或全区间备用仓位。Cook 不运营 USDT–stock 池，也不分配该上游市场的收入。跨 DEX 路由与其他 DEX 的发行适配属于后续扩展。
+V1 excludes basket tokens, custom multi-asset AMMs, Uniswap hooks, MEME transfer taxes, graduation migrations, and full-range backup positions. Cook neither operates USDT–stock pools nor allocates proceeds from those upstream markets. Cross-DEX routing and launch integrations with other DEXs are future extensions.
 
-没有专属做市商的前置要求。初始 MEME 库存形成发行流动性；买入者之后将 stock 带入池中。公共回购执行者只负责提交交易，不需要为每个 MEME 提供双边资金。
+A dedicated market maker is optional. The initial MEME inventory supplies launch liquidity, and buyers subsequently add stock to the pool. Public buyback executors submit transactions without providing two-sided liquidity for each MEME.
 
-## 2 已确认决策与版本变更
+## 2 Confirmed Decisions and Version Changes
 
-### 2.1 已确认核心决策
+### 2.1 Confirmed Core Decisions
 
-| 编号 | 决策 |
+| ID | Decision |
 | --- | --- |
-| C01 | 使用 BSC 官方 Uniswap V4，不 fork Core，发行池 hooks 为零地址 |
-| C02 | 每个 Cook MEME 使用固定 18 位小数的 ERC-20 合约，按所选档位一次 mint `S × 10^18` 个最小单位。此后供应量只能因销毁而减少。持有人可主动销毁自己的 MEME，每次实际 burn 只计入总销毁量一次 |
-| C03 | 初始发行量限 2,100 万、10 亿、100 亿枚，创建者选择一档，免费预留为零 |
-| C04 | 最多绑定两种 stock，使用两个直接 stock–MEME 原生池；单资产时只创建一个池 |
-| C05 | 不设 stock 身份白名单。每种绑定 stock 均须为可正常结算且 `decimals() == 18` 的 ERC-20 |
-| C06 | 初始库存比例由创建者选择；后台提供价值换算、比例建议与曲线预览 |
-| C07 | 两池使用同一估值基准。有共同参考行情时按统一初始 FDV 换算，手动定价时由前后端按创建者填写的 A 池起价和换算率推导 B 池起价。合约直接接收各池的初始化价格 |
-| C08 | 所有发行池在同一笔交易中创建并注入单边 MEME 库存。首次建池仅可销毁各池正常取整产生的粉尘，任一池超限则整笔发行回滚 |
-| C09 | 初始发行仓位本金永久锁定；外部 LP 可正常新增、获得原生收益及撤出自己的仓位 |
-| C10 | 原生 LP 费率由用户从 1%、2%、3% 中选择；同一 MEME 两池相同 |
-| C11 | Cook 按币种分配自有发行 LP 在 harvest 中实际领取的收益，包括交易手续费和该仓位分得的 V4 池捐赠份额 |
-| C12 | 平台固定 10%，原发行仓位复投预算固定 20% |
-| C13 | 分红 D、回购 B、Dev V 由创建者配置，D+B+V 必须等于 70% |
-| C14 | 按代币在当前发行池登记的角色分账。stock 收益按用途分配，本池发行的 MEME 收益中归属 D+B 的部分在 harvest 当笔销毁 |
-| C15 | 分红只累计资格开启期间的持仓时间权重。用户可关闭并重新开启资格，关闭前的权重和历史领取权益保留，奖励以 stock 自行领取 |
-| C16 | stock 分红份额在 UTC 日 D 实际分配时，计入 D+1 日持有奖励，D+2 日起领取。跨日舍入余额在形成新增分红份额时按同一规则入账 |
-| C17 | 20% 预算自然配对复投原始发行区间。每次复投必须提交有效的链上可验证签名许可 |
-| C18 | 分红 claim 与回购分开；claim 不触发市场交换 |
-| C19 | 回购允许任何人触发。每池首次回购须距该池创建成功至少 6 小时，此后须距该池上次成功回购至少 6 小时 |
-| C20 | 同一笔 EVM 交易最多一个池成功回购，单次 stock 总支出不超过该池当前回购预算的 10%。首池成功后，后续对另一合格池的回购返回跳过，保留首池结果 |
-| C21 | 回购金额过小跳过；跳过和失败不消耗成功回购的冷却机会 |
-| C22 | 任何人可提交后台签名的回购报价。合约校验时效，要求签名指定的 stock 输入全额成交且实际 MEME 输出达到签名下限 |
-| C23 | 不管理 USDT–stock 市场；已有 Uniswap V3/V4 上游市场可通过官方 Router 与发行池组合 |
-| C24 | 发行费按 MEME 收取一次，单池与双池同价。部署配置必须显式填写费额，标准配置为 0.01 BNB，填 0 才免费，漏填则部署报错。费额部署后固定 |
-| C25 | 发行费收款人与平台交易手续费收款人分别配置、记账和领取，两个角色可以使用同一地址。每个角色仅由其当前收款人转让，换址仅影响该角色 |
-| C26 | 部署时指定受限报价管理地址，可使用多签。该地址可换钥并递增 policyVersion，也可保留签名者、单独递增版本。两种操作均立即撤销全部旧版回购和复投许可 |
-| C27 | 创建 MEME 时必须登记非零 Dev 收款地址，创建成功后永久固定 |
+| C01 | Use the official Uniswap V4 deployment on BSC without forking Core. Set launch pool hooks to the zero address. |
+| C02 | Each Cook MEME uses an ERC-20 contract with fixed 18 decimals and mints `S × 10^18` base units once for the selected supply tier. Supply can only decrease through burns thereafter. Holders can burn their own MEME, and each actual burn counts once toward total burned supply. |
+| C03 | Creators choose one initial supply tier from 21 million, 1 billion, or 10 billion tokens. The free creator reserve is zero. |
+| C04 | Bind at most two stock tokens and use two direct native stock–MEME pools. A launch with only one quote asset creates one pool. |
+| C05 | There is no stock token allowlist. Each bound stock token must settle normally as an ERC-20 and satisfy `decimals() == 18`. |
+| C06 | The creator chooses the initial inventory split. The backend provides value conversions, weight suggestions, and curve previews. |
+| C07 | Both pools use the same valuation basis. With common reference prices, derive both prices from a single initial FDV. For manual pricing, the frontend and backend derive Pool B's starting price from Pool A's starting price and the creator's conversion rate. The contract receives each pool's initial price directly. |
+| C08 | Create and seed all launch pools with single-sided MEME inventory in one transaction. At initialization, only dust from normal per-pool rounding can be burned. If any pool exceeds its limit, the entire launch reverts. |
+| C09 | Principal in the initial launch position is permanently locked. External LPs can add liquidity, earn native fees, and withdraw their own positions normally. |
+| C10 | Users choose a native LP fee of 1%, 2%, or 3%. Both pools for the same MEME use the same rate. |
+| C11 | Cook allocates the actual proceeds received by its own launch LP positions during harvest, separately by currency. Proceeds include trading fees and each position's share of V4 pool donations. |
+| C12 | The platform share is fixed at 10%, and the original launch position's compounding budget is fixed at 20%. |
+| C13 | The creator configures dividend share D, buyback share B, and Dev share V. D+B+V must equal 70%. |
+| C14 | Allocate by a token's registered role in its current launch pool. Allocate stock proceeds by purpose. Burn the D+B share of that pool's own MEME proceeds in the harvest transaction. |
+| C15 | Dividends accrue holding-time weight only while eligibility is enabled. Users can disable and re-enable eligibility while retaining accrued weight and claim rights. Users claim rewards in stock tokens. |
+| C16 | Stock dividends allocated on UTC day D fund the holding rewards for day D+1 and become claimable on day D+2. Cross-day rounding remainders follow the same rule when they produce a new dividend allocation. |
+| C17 | Pair the assets in the 20% budget and compound them into the original launch range. Every compounding transaction requires a valid signed permit that the contract can verify on-chain. |
+| C18 | Dividend claims and buybacks are separate. Claims do not execute swaps. |
+| C19 | Anyone can trigger a buyback. The first buyback in a pool requires at least six hours after creation. Subsequent buybacks require at least six hours after that pool's last successful buyback. |
+| C20 | At most one pool can execute a successful buyback in an EVM transaction, and total stock spending per execution cannot exceed 10% of the pool's current buyback budget. After the first success, a subsequent buyback for another eligible pool is skipped and the first result is retained. |
+| C21 | Skip buybacks below the minimum amount. Skipped and failed calls do not consume the cooldown for a successful buyback. |
+| C22 | Anyone can submit a buyback quote signed by the backend. The contract checks validity, requires the entire signed stock input to be filled, and enforces the signed minimum actual MEME output. |
+| C23 | Cook does not manage USDT–stock markets. Existing upstream Uniswap V3 or V4 markets can be combined with launch pools through the official Router. |
+| C24 | The launch fee is charged once per MEME at the same rate for a one- or two-pool launch. Deployment requires an explicit fee. The standard configuration is 0.01 BNB, `0` makes issuance free, and an omitted fee fails deployment. The amount is fixed after deployment. |
+| C25 | The issuance fee recipient and the platform trading fee recipient are configured and accounted for separately and claim separately. The same address can hold both roles. Only the current recipient can transfer its role. Changing an address affects only that role. |
+| C26 | Set a restricted quote manager address at deployment. It can be a multisig. The manager can rotate the signer and increment policyVersion, or increment the version while keeping the signer. Both operations immediately revoke all prior buyback and compounding permits. |
+| C27 | A MEME launch must register a nonzero Dev recipient, which is permanently fixed upon successful creation. |
 
-## 3 资产模型与参与角色
+## 3 Asset Model and Roles
 
-### 3.1 术语
+### 3.1 Terminology
 
-| 术语 | 定义 |
+| Term | Definition |
 | --- | --- |
-| MEME | Cook 创建的 18 位小数 ERC-20，初始发行量固定，例如 CAT |
-| stock | MEME 的报价资产，可以是股票映射代币，也可以是用户创建的普通 ERC-20；名称不代表 Cook 认证其现实资产价值 |
-| 池 | 由官方 V4 PoolKey 标识的交易市场，包含两币、费率、tickSpacing 和 hooks |
-| 发行仓位 | Cook 在某池内注入发行库存形成的 LP 仓位，永久锁本金 |
-| 发行 LP 实收收益 | 自有发行仓位在 harvest 中实际领取的两币收益，包含交易手续费及该仓位分得的池捐赠份额 |
-| 分红预算 | 已分账、用于未来完整奖励周期的 stock |
-| 回购预算 | 指定池已分账、尚未用于回购的 stock |
-| LP 预算 | 指定池已分账、尚未追加到原仓位的 stock 与 MEME |
-| 初始 FDV | 初始 MEME 参考单价乘以全部初始供应量，不等于实际资金或可赎回金额 |
-| 公开触发 | 任何人均可提交，合约按具体操作核验条件。回购和复投均须提交有效签名许可，独立 harvest 和空奖励周期结转无需价格签名 |
+| MEME | An 18-decimal ERC-20 created by Cook with a fixed initial supply, such as CAT |
+| stock | A MEME quote asset. It can be a tokenized stock or a regular ERC-20 created by a user. The name carries no Cook certification of real-world asset value. |
+| Pool | A market identified by the official V4 PoolKey, which includes both currencies, the fee, tickSpacing, and hooks |
+| Launch position | The LP position formed by seeding a pool with Cook launch inventory. Its principal is permanently locked. |
+| Launch LP proceeds | Actual proceeds received in both currencies when the original launch position is harvested, including trading fees and its share of pool donations |
+| Dividend budget | Allocated stock reserved for future full reward epochs |
+| Buyback budget | Stock allocated to buybacks in a particular pool and still available to spend |
+| LP budget | Stock and MEME allocated to compounding for a pool and still available to add to the original position |
+| Initial FDV | Initial reference price per MEME multiplied by the entire initial supply. It measures valuation independently of actual funds and redeemable amounts. |
+| Public execution | Anyone can submit the transaction, subject to the contract's checks for that operation. Buybacks and compounding require valid signed permits. Standalone harvests and empty-epoch rollovers require no price signature. |
 
-### 3.2 参与角色
+### 3.2 Participant Roles
 
-| 角色 | 可以做什么 |
+| Role | Actions |
 | --- | --- |
-| 创建者 | 选择发行参数和 Dev 收款地址，支付发行服务费并创建 MEME |
-| Dev 收款人 | 调用领取并接收该项目的 Dev 收益，可以是创建者，也可以是独立钱包或多签 |
-| 交易者 | 通过 Uniswap 或兼容入口买卖 MEME |
-| 持有人 | 开启分红资格，自行领取已成熟 stock 奖励，或主动销毁自己持有的 MEME |
-| 外部 LP | 使用 Uniswap 原生功能管理自己的仓位和收益 |
-| 公开执行者 | 提交收手续费、自然复投、符合报价条件的回购交易；可以是普通账户或合约账户 |
-| Cook 报价服务 | 提供参考价格、发行预览、回购限价和复投保护参数；不拥有发行本金 |
-| 发行费收款人 | 领取已入账的一次性原生币发行费 |
-| 平台交易手续费收款人 | 领取发行 LP 实收收益中已分给平台的 10% |
+| Creator | Choose launch parameters and the Dev recipient, pay the issuance fee, and create the MEME |
+| Dev recipient | Claim and receive the project's Dev proceeds. This may be the creator, a separate wallet, or a multisig. |
+| Trader | Buy or sell MEME through Uniswap or a compatible entry point |
+| Holder | Enable dividend eligibility, claim matured stock rewards, or burn their own MEME |
+| External LP | Manage their own positions and earnings using native Uniswap functions |
+| Public executor | Submit fee harvests, compounding transactions, and buybacks that meet quote conditions. This can be an externally owned or contract account. |
+| Cook quote service | Provide reference prices, launch previews, buyback limits, and compounding protections. The service has no ownership of launch principal. |
+| Issuance fee recipient | Claim accrued one-time native issuance fees |
+| Platform trading fee recipient | Claim the 10% share of launch LP proceeds allocated to the platform |
 
-### 3.3 资产兼容性
+### 3.3 Asset Compatibility
 
-MEME 应保持正常 ERC-20 转账语义，无买卖识别税、无交易地址白名单、无额外增发或任意强制销毁他人余额的能力。时间记账可以在 MEME 内部完成，但不得在普通转账路径中调用任意 stock 合约、领取奖励或执行 swap。
+MEME must preserve standard ERC-20 transfer semantics, with no buy or sell taxes, trading-address allowlist, additional minting, or arbitrary forced burning of other holders' balances. MEME may account for holding time internally. Normal transfers must avoid external calls to stock contracts, reward claims, and swaps.
 
-持有人调用 `burn(amount)` 时，合约从调用者自己的余额扣除相应数量，totalSupply 同额减少。超出余额时交易回滚。已开启分红资格的持有人按第 9.4 节记录销毁时点，此前累计的持仓时间保留。
+When a holder calls `burn(amount)`, the contract deducts that amount from the caller's own balance and reduces totalSupply by the same amount. A burn exceeding the balance reverts. For eligible holders, record the burn timestamp as specified in Section 9.4 and preserve holding time accumulated before the burn.
 
-创建时，Factory 按合约地址逐个读取绑定 stock 的 `decimals()`。任一调用失败、返回值无法解码或数值不等于 18，整笔创建回滚。该精度要求适用于发行池绑定的 stock。
+At creation, the Factory reads `decimals()` from each bound stock token by contract address. If any call fails, returns undecodable data, or returns a value other than 18, the entire creation reverts. This precision requirement applies to stock tokens bound to launch pools.
 
-V1 不承诺支持转账扣税、rebase、任意转账限额等会破坏原生结算的资产。前端兼容性检查只能提示已知问题，不能证明一个可升级或可暂停的代币未来不会改变行为。异常应限制在相关池和相关奖励资产内。
+Assets that interfere with native settlement, including fee-on-transfer, rebasing, or arbitrary transfer limits, are outside V1's compatibility guarantees. Frontend compatibility checks can flag known issues. Future changes to upgradeable or pausable tokens remain possible. Contain failures to the affected pools and reward assets.
 
-## 4 创建参数与库存推荐
+## 4 Launch Parameters and Inventory Recommendations
 
-### 4.1 创建页面字段
+### 4.1 Launch Form Fields
 
-| 字段 | 用户输入或来源 | 规则 |
+| Field | Input or source | Rule |
 | --- | --- | --- |
-| 名称与符号 | 用户输入 | 写入 MEME；长度与字符校验上限在上线配置中明确 |
-| 初始发行量 S | 三档单选 | 2,100 万枚（21,000,000）、10 亿枚（1,000,000,000）、100 亿枚（10,000,000,000）。S 以整枚计，三档均按 `S × 10^18` 个最小单位一次 mint |
-| MEME decimals | 模板常量 | 固定为 18，创建页无精度选项 |
-| stock A | 合约地址 | 初始表单中的第一种报价资产。单池只需填写最终保留的 stock，所有绑定资产均须满足第 3.3 节要求 |
-| stock B | 合约地址 | 可选，填写时与 A 适用同一兼容性要求，地址须与 A、MEME 均不同 |
-| 库存权重 | 用户选择 | 单池 100%；双池权重之和为 100% |
-| 初始定价 | 参考 FDV 或手填原币起价 | 有共同参考行情时采用统一 FDV。手动单池使用所选 stock 的起价，手动双池填写 A 池起价和“1 枚 A 等于多少枚 B” |
-| 费率 | 用户选择 | 1%、2%、3% 三选一，两个池相同 |
-| D B V | 用户配置 | 非负，合计 70%；平台与 LP 比例不可修改 |
-| Dev 收款地址 | 默认创建钱包 | 提交前可改为其他钱包或多签。地址必须非零，创建成功后永久固定 |
-| 简介、头像、社交链接 | 创建前可选填 | 由前后端在发行成功时固定。创建后所有角色均无编辑权限；未填写的字段保留为空 |
+| Name and symbol | User input | Write both to the MEME contract. Specify limits and character validation in the release configuration. |
+| Initial supply S | Choose one of three tiers | 21,000,000, 1,000,000,000, or 10,000,000,000 tokens. S is measured in whole tokens. Each tier mints `S × 10^18` base units in one operation. |
+| MEME decimals | Template constant | Fixed at 18, with no setting in the launch form |
+| stock A | Contract address | The first quote asset in the initial form. A single-pool launch requires only the selected stock token. All bound assets must meet Section 3.3. |
+| stock B | Contract address | Optional. The same compatibility requirements apply as for A. The address must differ from both A and MEME. |
+| Inventory weights | User selection | 100% for a single pool. Two pool weights must total 100%. |
+| Initial pricing | Reference FDV or a manually entered price in quote currency | Use a shared FDV when common reference prices are available. For manual pricing, use the selected stock starting price for one pool. For two pools, enter Pool A's starting price and how many B tokens equal one A token. |
+| Fee rate | User selection | Choose 1%, 2%, or 3%. Both pools use the same fee. |
+| D B V | User configuration | Nonnegative shares totaling 70%. The platform and LP shares are fixed. |
+| Dev recipient address | Defaults to the creator's wallet | Change to another wallet or multisig before submission. The address must be nonzero and is permanently fixed upon successful creation. |
+| Description, avatar, and social links | Optional before launch | The frontend and backend freeze these fields when issuance succeeds. No role can edit them after creation. Omitted fields remain blank. |
 
-所有涉及金额的最终确认必须展示人类可读数量、原始合约地址、选定网络和实际链上参数。不能仅凭同名 ticker 匹配资产。
+All final confirmations involving amounts must show human-readable quantities, original contract addresses, the selected network, and actual on-chain parameters. Match assets by more than their ticker.
 
-### 4.2 库存分配
+### 4.2 Inventory Allocation
 
-设初始总供应量为 S，库存权重为 wA、wB：
+Let S be the initial total supply and wA and wB the inventory weights.
 
 $$
 Q_A=w_AS,\qquad Q_B=w_BS,\qquad w_A+w_B=1
 $$
 
-链上按整数权重分配库存。双池发行时，第一池向下取整，第二池获得剩余分配量，两池分配量之和等于一次 mint 量。
+The contract allocates inventory using integer weights. In a dual-pool launch, round the first pool's allocation down and give the remainder to the second pool. Both allocations sum to the amount minted.
 
-首次建池按 MEME 最小单位逐池核对，余量等于该池分配量减去实际入仓量。余量须与该池按分配库存和发行区间计算流动性时的正常取整结果一致，且小于或等于该池上限。满足两项条件才可销毁粉尘，并记录来源池与数量。任一池校验失败，整笔发行回滚。两池的粉尘额度不能互相抵扣。上限按 P11 测定。
+At pool initialization, verify each pool in MEME base units. Its remainder equals the allocation minus the amount actually deposited. It must match ordinary rounding from the liquidity calculation for that allocation and range, and it must be at or below the pool's cap. Burn dust only when both conditions hold and record the source pool and amount. Revert the entire launch if any pool fails. Dust allowances cannot be offset between pools. P11 determines the cap.
 
-发行成功时，各池实际入仓量与已烧毁粉尘之和等于一次 mint 量。后续复投未使用的两币余额继续保留在本池 LP 预算。
+On successful launch, actual deposits plus burned dust across all pools equal the amount minted. Both currencies left over during subsequent compounding stay in that pool's LP budget.
 
-每个发行池均须实际注入正数 MEME 库存，且发行仓位的 L > 0。一边权重调为 0% 时切换为单池。例如 A 调为 0% 后，B 获得 100% 的库存，创建交易仅绑定 B、初始化 B 池并建立 B 的发行仓位。最低有效仓位与数值边界由预览和链上共同验证。
+Each launch pool must receive a positive amount of MEME and have a launch position with L > 0. Setting either weight to 0% switches to a single pool. For example, setting A to 0% gives B 100% of inventory. The creation transaction binds only B, initializes Pool B, and creates its launch position. Both the preview and the contract verify the minimum effective position and numeric limits.
 
-### 4.3 推荐比例的依据
+### 4.3 Basis for Recommended Weights
 
-每枚绑定 stock 等于 `10^18` 个原始单位。后台用每枚 stock 的参考价换算各池预期承接的资金价值，单价本身不足以决定合理库存权重。若缺乏可信需求数据，后台给出 50/50 基准并允许修改，不输出伪精确的最优比例。
+Each bound stock token represents `10^18` raw units. The backend uses reference prices per stock token to estimate how much capital each pool can absorb. A price alone is insufficient to determine a suitable inventory weight. Without reliable demand data, offer an editable 50/50 baseline and avoid claiming an exact optimal split.
 
-若希望两个市场在相同发行进度承接的净参考资金分别为 RA、RB，可推荐：
+If the target net reference capital for the two markets at the same launch progress is RA and RB, the recommended weights are given by
 
 $$
 w_A=\frac{R_A}{R_A+R_B},\qquad w_B=1-w_A
 $$
 
-如果输入是预期 stock 数量 NA、NB，价格 UA、UB 可以先换算出 RA=NA×UA、RB=NB×UB。不得默认为每边一枚 stock，再把面值比当作合理深度比。
+If the inputs are expected stock quantities NA and NB, use prices UA and UB to derive RA=NA×UA and RB=NB×UB first. Do not initialize both sides to one stock token and treat their price ratio as a depth ratio.
 
-用户调整权重后，后台即时更新每池库存和基准价格冲击；保持同一个 MEME 的统一初始参考价格。库存比例创建后固定，协议不在两池间动态搬运锁定本金。
+When the user adjusts the weights, the backend immediately updates inventory and reference price impact for each pool while maintaining one initial reference price for the MEME. The split is fixed after creation. The protocol does not move locked principal between pools.
 
-## 5 初始 FDV 与发行曲线
+## 5 Initial FDV and Launch Curve
 
-### 5.1 初始价格换算
+### 5.1 Initial Price Conversion
 
-定义 M0 为统一初始 FDV，S 为全部初始发行量，Ui 为所选 stock 每枚的参考价值。MEME 初始参考单价及每池起始兑换价格为：
+Let M0 be the common initial FDV, S the full initial supply, and Ui the reference value per unit of the selected stock token. The initial reference price per MEME and each pool's starting exchange price are given by
 
 $$
 v_0=\frac{M_0}{S},\qquad P_{0,i}=\frac{M_0}{S U_i}
 $$
 
-P0i 的单位是 stock/MEME。分母必须使用全部 S，不能使用各池库存 wiS。库存权重改变深度，不应将同一个 MEME 变成两个不同初始 FDV。
+P0i is denominated in stock/MEME. Use the full supply S as the denominator. The per-pool inventory wiS changes depth, and the two pools must share the same initial FDV for a given MEME.
 
-示例仅用于解释规则：S 为 10 亿 CAT，M0 为 10,000 美元参考值，A 为 100 美元、B 为 10 美元，库存为 70/30，则每枚 CAT 初始参考价格为 0.00001 美元；A 池原币价格为 0.0000001 A/CAT，B 池为 0.000001 B/CAT。
+For illustration, take S as 1 billion CAT, M0 as a USD 10,000 reference valuation, A at USD 100, B at USD 10, and a 70/30 inventory split. The initial reference price is USD 0.00001 per CAT. The starting prices in each quote currency are 0.0000001 A/CAT for Pool A and 0.000001 B/CAT for Pool B.
 
-参考行情只用于初始化报价与展示。合约上线后不通过这份行情自动重设池价。行情必须关联准确 token 地址、计价单位、来源与时间；同名真实股票报价不应自动被视为任意同名 token 的可成交价格。
+Reference prices are used for initial quotes and display. The deployed contracts do not use them to reset pool prices automatically. Price data must specify the exact token address, denomination, source, and timestamp. The price of a real-world stock with the same symbol does not establish an executable price for an arbitrary token.
 
-### 5.2 初始 FDV 的推荐方法
+### 5.2 Recommended Initial FDV
 
-推荐 FDV 来自平台希望提供的启动深度，而非 stock 面值或单纯发行数量。后台支持先定义目标发行进度与目标净资金，再反推 FDV，并提供自定义选项。
+Base the recommended FDV on the launch depth the platform intends to provide. Stock face value and token supply alone are insufficient. The backend can work backward from a target sell-through and target net capital and also offer a custom value.
 
-在相同曲线、两个池各自售出相同比例 u、上界足够远的基准模型中：
+In the same curve scenario, where both pools sell at the same proportion u, and the upper limit of each pool is sufficiently high:
 
 $$
 R_{\mathrm{total}}\approx M_0\frac{u}{1-u},\qquad
 M_0\approx R_{\mathrm{target}}\frac{1-u}{u}
 $$
 
-例如，希望两池分别卖出其初始库存的 50% 时，合计净进入发行仓位的 stock 价值约为 10,000 美元，则对应初始 FDV 约为 10,000 美元。该金额不包含手续费，不是初始实存资产，也不能由 Dev 提走。
+For example, if the two launch positions should receive about USD 10,000 in stock when each pool has sold 50% of its initial inventory, the corresponding initial FDV is about USD 10,000. That figure excludes fees and represents projected proceeds. It is neither prefunded nor withdrawable by the Dev recipient.
 
-推荐 FDV 默认数值及档位尚未冻结，见第 20 节。缺少共同参考行情时，单池使用所选 stock 的目标起价。双池填写 A 池目标起价（A/MEME）及换算率 r（B/A，即 1 枚 A 对应多少枚 B）。前后端按 `B 池目标起价 = A 池目标起价 × r` 换算。例如 1 CAT = 0.002 A、1 A = 10 B，则 1 CAT = 0.02 B。手填起价和换算率须为正数，页面将结果标为创建者估值。
+It is recommended that the default values and gears of FDV remain unchanged. See Section 20 for details. When a common reference market is unavailable, use the target starting price of the selected stock for a single pool. For a dual-pool scenario, enter the target starting price of Pool A (A/MEME) and the conversion rate r (B/A, i.e., the number of B corresponding to 1 A). Both the front-end and back-end values are converted using `Pool B target start price = Pool A target start price × r`. For example, if 1 CAT = 0.002 A and 1 A = 10 B, then 1 CAT = 0.02 B. The manually entered starting price and conversion rate must be positive. The results will be marked as the creator’s estimation.
 
-手动定价从双池切为仅 B 时，确认页保留已确认的 B 池目标起价及其 B/MEME 单位。若 B 价尚未确定，创建者直接填写并确认 B 池起价。前后端按该价格生成唯一的 B 池初始化价格。
+When manual pricing is switched from dual pools to a single B pool, the confirmation page will retain the confirmed starting price for the B pool, along with the B/MEME unit. If the B price has not been determined yet, the creator can simply enter and confirm the starting price for the B pool. Both the frontend and backend will then generate a unique initialization price for the B pool based on this price.
 
-无论价格来自行情换算还是手动定价，创建交易都直接传入各池的初始化价格。前后端负责换算 B 池起价、核对两池估值并生成交易参数。合约只对传入的各池参数执行建池和区间校验。
+Whether the price is derived from market conversions or manually set, the initial prices of each pool are directly used during the transaction creation process. The front-end and back-end systems are responsible for converting the minimum price of Pool B into the appropriate format, verifying the values of both pools, and generating the necessary transaction parameters. The contract only performs pool creation and range validation based on the parameters provided for each pool.
 
-### 5.3 单边发行仓位
+### 5.3 Single-Sided Launch Position
 
-每个池创建一个宽区间发行仓位。在以 MEME 为 token0、价格为 stock/MEME 的概念表示下，区间为 [P0, Pmax]，起始价格位于下边界，初始只需 MEME，不需 stock。
+Create one wide-range launch position per pool. In the conceptual ordering with MEME as token0 and price expressed as stock/MEME, the range is [P0, Pmax] and the starting price is at the lower bound. Only MEME is needed to seed the position.
 
-实际实现必须按 token 地址排序转换价格方向、处理 decimals，并将边界对齐合法 tickSpacing。MEME 如果是 token1，单边区间的方向相反。不能硬编码 MEME 永远是 currency0。
+In practice, it’s necessary to sort the price directions based on the token addresses, handle decimal values properly, and ensure that the boundary values are aligned with the specified tickSpacing. If MEME is set to “token1”, then the direction of the unilateral intervals should be reversed. MEME cannot be hardcoded to always be “currency0”.
 
-发行仓位的 L 与池在当前 tick 上的活跃 L 分别读取。MEME 为 token1 且初价恰在区间上边界时，发行仓位可以持有全部初始库存，而当前 tick 的活跃 L 为零。两种地址排序均须验证发行仓位 L > 0、初始仅投入 MEME，并在建池后验证首笔小额 stock → MEME 买入可成交且买方收到非零 MEME。
+Read the launch position's liquidity L separately from the pool's active liquidity at the current tick. If MEME is token1 and the starting price is at the upper bound, the launch position can hold the full initial inventory while active liquidity at the current tick is zero. For both address orderings, verify that position L > 0 and MEME alone funds the initial deposit. After initialization, verify that a small stock → MEME buy executes and delivers a positive amount of MEME.
 
-tick 与整数精度可能使实际可执行初价偏离目标。发行确认页按池展示目标原币起价、对齐后的实际起价和相对偏差，并按产品模板校验偏差。图表与确认页数值取自同一次建仓预览。具备可信美元参考行情时，同时展示折算美元 FDV。手动模式保留原币单位和创建者估值标识。
+Tick alignment and integer precision can shift the executable starting price. The launch confirmation displays each pool's target price in its quote asset, aligned starting price, and relative deviation, which must pass the template's check. The chart and confirmation use the same position preview. Show the USD-equivalent FDV when a reliable USD reference price is available. Manual pricing retains quote-asset units and the creator-valuation label.
 
-区间宽度与 tickSpacing 采用产品模板；不由普通创建者任意配置。模板应校验数值范围、每 tick 流动性上限以及未来复投的可用性，不能把严格极端 tick 简单当成所有发行的安全默认。具体参数见第 20 节。[U1][U9]
+The width of the interval and tickSpacing are determined by the product template; they cannot be arbitrarily configured by ordinary creators. The template should verify the numerical range, the maximum liquidity per tick, and the availability of future compounding opportunities. It should not simply consider extremely strict tick intervals as the default safety measure for all launches. For specific parameters, please refer to Section 20. [U1][U9]
 
-### 5.4 原生曲线公式
+### 5.4 Native Curve Formulas
 
-确认页逐池使用拟提交交易的建仓预览结果绘图，包括对齐后的实际起价、区间边界、整数流动性 L 和预计实际入仓的 MEME 数量。横轴售出比例为该池净售出的 MEME 数量除以该池预计入仓量，发行粉尘不计入分母。售出 0% 时，图上价格为对齐后的起价，剩余 MEME 为该池预计入仓量。第 5.1 节的目标初始 FDV 始终按全部初始发行量 S 计算。
+Plot each pool on the confirmation page using the position preview for the transaction about to be submitted. Include the aligned starting price, range endpoints, integer liquidity L, and estimated MEME deposited. On the horizontal axis, divide net MEME sold by the estimated amount deposited in that pool, excluding launch dust. At 0% sold, the chart shows the aligned starting price and the full estimated deposit still remaining. Section 5.1 always computes the target initial FDV from the entire initial supply S.
 
-以下公式说明集中流动性的连续模型。[U1] 忽略整数舍入时，池 i 的全部分配库存 Qi 投入区间 [P0i, Pmaxi] 所对应的理论流动性为
+The following formulas describe the continuous model for concentrated liquidity. [U1] Ignoring integer rounding, the theoretical liquidity when all inventory Qi allocated to Pool i is deposited in [P0i, Pmaxi] is given by
 
 $$
 L_i=\frac{Q_i}{1/\sqrt{P_{0,i}}-1/\sqrt{P_{\max,i}}}
 $$
 
-在区间内，发行仓位的两币数量为：
+Within the interval, the number of two coins in the launch position is:
 
 $$
 x_i(P)=L_i\left(\frac{1}{\sqrt P}-\frac{1}{\sqrt{P_{\max,i}}}\right)
@@ -231,163 +231,163 @@ $$
 y_i(P)=L_i\left(\sqrt P-\sqrt{P_{0,i}}\right)
 $$
 
-令 ui 为该仓位初始库存净售出比例，κi=√(P0i/Pmaxi)，则：
+Let UI represent the percentage of the initial inventory that was sold. Thus, κi = √(P0i/Pmaxi). Then:
 
 $$
 P_i(u_i)=\frac{P_{0,i}}{[1-u_i(1-\kappa_i)]^2}
 $$
 
-若 stock 参考价格 Ui 不变，仓位中的 stock 本金参考价值为 Ui × yi(P)。在全部分配库存都入仓、起价等于目标起价的理论模型下，可简化为：
+If the reference price of the stock, Ui, remains unchanged, the reference value of the stock principal in the position is Ui × yi(P). Under the theoretical model where all allocated inventory is deposited into the position and the starting price equals the target starting price, this can be simplified to:
 
 $$
 R_i=w_iM_0\frac{u_i}{1-u_i(1-\kappa_i)}
 $$
 
-上界足够远时，P/P0 近似为 1/(1-u)^2：
+When the upper bound is far enough away, P/P0 approaches 1/(1-u)^2.
 
-| 原始库存净售出比例 | 近似边际价格相对初价 |
+| Net sales ratio of raw inventory | Relative marginal price to the initial price |
 | --- | ---: |
-| 25% | 1.78 倍 |
-| 50% | 4 倍 |
-| 75% | 16 倍 |
-| 90% | 100 倍 |
+| 25% | 1.78 times |
+| 50% | 4 times |
+| 75% | 16 times |
+| 90% | 100 times |
 
-这些公式忽略手续费、外部 LP、复投、回购及 stock 参考价变化。两池进度不同时必须分别计算 Ri 后相加，不能把加权平均进度代入单池公式。实际交易以原生池报价为准。
+These formulas ignore fees, external LP participants, compounding, buybacks, and changes in stock reference prices. When the progress of the two pools is different, the values of Ri must be calculated separately and then added together. It is not possible to use the weighted average progress in the formula for a single pool. Actual transactions are based on the quotes of the native pool.
 
-### 5.5 曲线展示边界
+### 5.5 Limits of the Preview Curve
 
-初始 FDV 不是资金证明，P0 不是保本赎回承诺。初始没有 stock，就没有预存的 stock 卖出兑付资金。
+Initial FDV is a valuation figure and provides no proof of funds. P0 provides no guarantee of principal redemption. A pool initialized without stock has no pre-funded stock for sells.
 
-外部 LP 与原仓位复投会改变整池活跃流动性，因此不能承诺全部交易永久遵循初始预览曲线。原区间存在有限端点；发行库存售完、某方向没有可用流动性时，不能继续显示保证成交。价格或库存状态不触发迁移，也不开放本金提款。
+Liquidity from external LPs and compounding into the original position can change the pool's active liquidity. The initial preview curve therefore cannot guarantee the terms of future trades. The original range has finite endpoints. If the inventory is exhausted or a direction has no liquidity, remove any indication that execution is guaranteed. Price and inventory conditions trigger neither a migration nor a principal withdrawal.
 
-## 6 原子发行与永久 LP 托管
+## 6 Atomic Launch and Permanent LP Custody
 
-### 6.1 一笔创建交易
+### 6.1 Single Creation Transaction
 
-创建交易必须原子完成以下动作：
+To create a transaction, it is necessary to perform the following actions completely and without any delays:
 
-1. 校验 S 属于三档之一、Dev 收款地址非零，逐个验证绑定 stock 的精度，并校验库存权重、费率和分账比例。
-2. 校验交易携带的原生币金额等于本 Factory 的发行费，按本次 MEME 发行记账一次。
-3. 部署固定 18 位精度的 MEME，按所选档位一次 mint `S × 10^18` 个最小单位到发行流程。
-4. 按调用方传入的各池初始化价格建立一或两个无 Hook 原生 PoolKey，逐池校验初始化状态与预期价格。
-5. 按库存分配注入对应单边发行仓位。
-6. 将仓位交由不可提款的托管逻辑永久持有。
-7. 登记 MEME、池、仓位、收益规则及 Dev 收款人。
-8. 按第 4.2 节逐池核对实际入仓量和粉尘上限，校验通过后销毁对应粉尘，发出可索引事件。
+1. Verify that S belongs to one of the three levels, that the Dev payment address is non-zero, and that the precision of the bound stocks is verified individually. Also, verify the inventory weight, rates, and revenue allocation ratio.
+2. Verify that the amount of native currency carried by the transaction is equal to the launch fee of this Factory. Record this as a transaction for the MEME launch.
+3. Deploy MEME with a fixed precision of 18 digits, and transfer `S × 10^18` minimum units at a time to the launch process.
+4. Create one or two hookless native PoolKeys based on the initialization prices provided by the caller. Then, verify the initialization status and expected prices for each pool individually.
+5. Allocate the funds to the corresponding unilateral launch positions based on the inventory allocation.
+6. The position is permanently held in a custody mechanism that does not allow withdrawals.
+7. Register information such as MEME IDs, pools, positions, profit rules, and the contact information for dev team members.
+8. According to Section 4.2, verify the actual deposited amount and the dust limit for each pool. After the verification is successful, burn the corresponding dust and trigger an indexable event.
 
-任一动作失败，全部回滚；不能留下只成功一个池、部分收费或部分 mint 的发行结果。官方 V4 支持在同一交易中创建池并添加流动性。[U2]
+Any failure reverts the entire issuance, including pool creation, fee payments, and mints. Official V4 supports creating a pool and adding liquidity in one transaction. [U2]
 
-任一目标 PoolKey 已初始化时，整笔发行回滚。Factory 必须支持同一创建钱包保留原发行参数，重新生成不同的 MEME 地址后重试。前端按新地址重新预览各池的币种排序、PoolKey 和初始化参数，供创建者确认后提交。重试沿用原目标起价、配对资产、库存权重和收益配置，仍须逐池通过建池校验。
+If any target PoolKey is already initialized, revert the entire launch. The Factory must let the same creator wallet keep the original launch parameters and retry with a different MEME address. Preview each pool's token ordering, PoolKey, and initialization parameters using the new address. The creator confirms the new preview before submission. The retry keeps the original target prices, paired assets, inventory weights, and revenue configuration and must pass each pool's initialization checks.
 
-### 6.2 永久锁定的含义
+### 6.2 Permanent Lock
 
-发行仓位 owner 始终由 Cook 托管逻辑控制。允许零流动性变化收手续费以及正数增加原仓位流动性；不提供减少发行本金、转移 NFT、任意授权或任意外部调用来绕过锁定的入口。
+Cook's custody logic always owns the launch position. It can collect fees with zero liquidity change and add a positive amount of liquidity to the original position. It exposes no way to reduce launch principal, transfer the NFT, grant arbitrary approvals, or make arbitrary external calls to bypass the lock.
 
-托管本金保护必须由不可升级的核心约束落实，不能存在管理员升级后取回本金的旁路。不要把 NFT 发送到黑洞地址，否则同时失去未来收手续费能力。V4 官方的零流动性变化收费方式可以保留本金。[U3]
+The non-upgradeable core must enforce principal custody, including against an administrator attempting recovery through an upgrade. Retain the NFT so the Vault can collect fees in the future. Official V4 can collect fees with zero liquidity change and leave principal in the position. [U3]
 
-锁定的是提款权；仓位中的 MEME 与 stock 仍会随市场交易发生变化。增加的 L 和相应本金遵循同样的永久锁定规则。
+The lock removes the right to withdraw principal. The amounts of MEME and stock in the position still change as users trade. Added liquidity L and its principal are permanently locked under the same rules.
 
-### 6.3 创建者与外部 LP
+### 6.3 Creators and External LPs
 
-创建者免费分配量为零。创建者需要持有 MEME 时应正常买入；创建加首买属于可组合的付费操作，不赋予免费或低价配额。
+The creator receives no free allocation and can buy MEME on ordinary market terms. Creation and the initial buy can be combined in a paid operation, with no free or discounted quota.
 
-外部 LP 使用 Uniswap 原生功能管理自己的仓位。Cook 不对其本金、费用或退出设置额外限制，也不替其选择区间。官方发行池最多两种绑定 stock，不限制第三方另建其他 MEME 市场。
+External LPs manage their positions using native Uniswap functions. Cook adds no restrictions to their principal, fees, or withdrawals and leaves the range choice to each LP. The official launch uses at most two bound stock tokens. Third parties can create other MEME markets.
 
-### 6.4 一次性发行服务费
+### 6.4 One-Time Issuance Fee
 
-发行费以目标链原生币支付，在 BSC 上为 BNB。部署配置必须显式填写 `nativeIssuanceFee`，标准配置示例为 0.01 BNB。字段缺失或为空时，部署流程报错并停止。只有显式填 0 才启用免费发行，此时单池、双池创建均要求 `msg.value == 0`。费额部署后固定，每个 MEME 成功发行只按该费额结算一次，与池数、发行量档位及 stock 行情无关。
+The launch fee is paid in the native currency of the target chain, which is BNB on BSC. The deployment configuration must explicitly specify `nativeIssuanceFee`. A standard configuration example is 0.01 BNB. If this field is missing or empty, the deployment process will fail. Free launch is only available when `msg.value == 0` is explicitly set to 0. The fee amount remains fixed after deployment. Each successful issuance of MEME is settled once only, regardless of the number of pools, launch tier, or stock market conditions.
 
-创建交易须随 `msg.value` 精确支付当前 Factory 的费额，多付、少付或任一池创建失败均整笔回滚。成功后全额计入发行费收款人 `issuanceFeeRecipient` 的原生币账本。平台交易手续费收款人 `tradeFeeRecipient` 领取发行 LP 实收收益中的 10%。两项收款地址分别配置，可以填同一地址，各自通过对应入口领取各自账本中的余额。
+When creating a transaction, the fee amount for the current Factory must be paid exactly as specified by `msg.value`. Any overpayment, underpayment, or failure to create any pool will result in a full rollback of the transaction. Once successful, the entire amount will be credited to the native currency account of the issuer `issuanceFeeRecipient`. The platform's transaction fees are distributed to the recipient `tradeFeeRecipient`, who will receive 10% of the actual proceeds from issuing LP tokens. Both payment addresses are configured separately; you can use the same address if desired, and each recipient will receive their respective balances from their respective accounts through the corresponding channels.
 
-## 7 交易与 Uniswap 路由
+## 7 Trading and Uniswap Routing
 
-### 7.1 普通交易
+### 7.1 Ordinary Trades
 
-用户可直接用 stock 买卖 MEME，也可通过官方 Universal Router 组合已有市场。MEME 不通过转账税或专属买卖入口收费，手续费由发行池的原生 swap 数学收取。
+Users can directly use the stock to trade MEME, or they can use the official Universal Router to combine existing markets. MEME does not charge any fees through transfer taxes or exclusive trading interfaces. The transaction fees are collected by the native swap mathematics of the launch pool.
 
-原生手续费来自输入资产：stock 买 MEME 产生 stock 费用；MEME 卖 stock 产生 MEME 费用。此后如何分配自有 LP 收益不会改变普通 swap 的路径。[U4]
+Native trading fees are charged on the input asset. A stock → MEME buy produces stock fees, and a MEME → stock sell produces MEME fees. Subsequent allocation of Cook's own LP proceeds does not change how an ordinary swap routes. [U4]
 
-### 7.2 USDT 直连与多跳路由
+### 7.2 Direct USDT and Multihop Routes
 
-| 上游市场 | Cook 发行市场 | 路径 |
+| Upstream markets | Cook Launch Market | Path |
 | --- | --- | --- |
-| 无需上游市场 | Uniswap V4 USDT/MEME | 通过发行池一跳买入或卖出 |
-| Uniswap V3 USDT/stock | Uniswap V4 stock/MEME | 官方 Universal Router 一笔执行 |
-| Uniswap V4 USDT/stock | Uniswap V4 stock/MEME | 官方 Universal Router 一笔执行 |
+| No need for upstream markets | Uniswap V4 USDT/MEME | Buy or sell through the launch pool in one step |
+| Uniswap V3 USDT/stock | Uniswap V4 stock/MEME | Official Universal Router supports one-click execution. |
+| Uniswap V4 USDT/stock | Uniswap V4 stock/MEME | Official Universal Router supports one-click execution. |
 
-所有绑定资产均适用 C05 的同一准入规则。前端按 chainId 和合约地址识别路由。某池绑定的 stock 就是目标链配置的 USDT 时，发行池本身可提供一跳报价。其他 stock 有上游市场时，可通过官方 Universal Router 构造 `USDT → stock → MEME` 或反向路径。中间 stock 由 Router 用于第二跳。用户对输入币的首次授权可能独立发生，两跳 swap 在同一笔交易完成。[U5][U6]
+All bound assets follow the same access rules defined by C05. The frontend identifies routes based on chainId and contract address. When the stock bound to a certain pool corresponds to the USDT configured in the target chain, the launch pool can provide a one-hop quote. For other stocks with upstream markets, `USDT → stock → MEME` or reverse paths can be created using the official Universal Router. Intermediate stocks are used by the Router for the second hop. User authorization for the input currency may occur independently, and two-hop swaps can be completed in the same transaction. [U5][U6]
 
-买入按用户最终收到的 MEME 校验最低输出，卖出按最终收到的 USDT 校验。任一跳失败或最终输出不足，整笔 swap 回滚。成功时退回残留资产。卖回 USDT 的交易构造、展示与端到端验收由前端仓库交付，直接复用官方 Router。
+For a buy, enforce the minimum MEME output actually received by the user. For a sell, enforce the minimum USDT received. If any hop fails or the final output is insufficient, revert the entire swap. Return residual assets after a successful swap. The frontend repository delivers transaction construction, display, and end-to-end acceptance for sales back to USDT using the official Router directly.
 
-### 7.3 官网发现与合约执行分别验收
+### 7.3 Verify Website Discovery and Contract Execution Separately
 
-存在可成交路径是路由的前提，但池创建成功并不意味着 Uniswap 官网立即索引并选择该路径。官网存在资产、活跃性、流动性和中间 token 筛选。[U7]
+Routing requires an executable path. After a pool is created, the Uniswap website can take time to index or select it. Its filters consider assets, activity, liquidity, and intermediate tokens. [U7]
 
-V1 分别验收：官方 Router 指定路径可执行；Cook 前端可生成该标准交易；官方界面对目标 token 和交易量的实际发现情况有明确展示。官方界面尚未发现时，不应显示成合约不兼容。
+Verify three separate outcomes for V1. The official Router must execute the specified path. The Cook frontend must construct the standard transaction. The frontend must report whether the official website actually discovers the route for the target token and trade size. Pending discovery is a distinct status from contract incompatibility.
 
-前端仅在所选方向的直连和多跳路径均无可成交报价时提示 USDT 路径暂不可用。项目仍可发行，原币交易按本池报价展示。Cook 不负责创建或维护上游市场。
+The front end will only indicate that the USDT path is temporarily unavailable when there are no viable quotes for direct connections or multi-hop paths in the selected direction. The project can still be launched, and original currency transactions will be displayed based on the quotes in this pool. Cook is not responsible for creating or maintaining the upstream market.
 
-### 7.4 费率口径
+### 7.4 Fee Units
 
-1%、2%、3% 指 Cook 发行池配置的原生 LP fee。完整交易可能还有上游池费及 Uniswap 协议费。V4 的协议费与 LP fee 是独立参数，实际有效费按链上规则计算。[U8]
+1%, 2%, 3% refer to the native LP fees configured in Cook’s launch pool settings. The actual transaction costs may include upstream pool fees and Uniswap protocol fees. In V4, the protocol fees and LP fees are independent parameters, and the actual effective fees are calculated according to on-chain rules. [U8]
 
-| 数值体系 | 分母 | 示例 |
+| Numerical system | Denominator | Example/Example sentences |
 | --- | ---: | --- |
-| V4 原生 LP fee | 1,000,000 | 1%=10,000；2%=20,000；3%=30,000 |
-| 费用分账 bps | 10,000 | 平台 10%=1,000；LP 20%=2,000 |
-| 库存权重 bps | 10,000 | 70/30 为 7,000/3,000 |
+| V4 Native LP Fee | 1,000,000 | 1%=10,000；2%=20,000；3%=30,000 |
+| Revenue allocation per basis point | 10,000 | Platform: 10% = 1,000; LP: 20% = 2,000 |
+| Inventory weight in BPS units | 10,000 | 70/30 equals 7,000/3,000 |
 
-实现不得混用原生费率 pips 与分账 bps。
+It is necessary to ensure that native rate pips and revenue allocation bps are not used interchangeably.
 
-## 8 发行 LP 实收收益与资金分账
+## 8 Launch LP Proceeds and Revenue Allocation
 
-### 8.1 收入范围
+### 8.1 Eligible Proceeds
 
-V4 池的 `donate` 会增加活跃 LP 的费用累计值。自有发行仓位 harvest 时，按其实际领取的交易手续费及捐赠份额之和分账，每种币沿用第 8.2 节的比例。捐赠中归属外部 LP 的部分由外部 LP 领取。第三方其他池的收入和 Uniswap 协议费同样不进入 Cook 账本。[U4]
+V4 pool `donate` increases the accrued fees of active LPs. When Cook harvests its launch position, use the Section 8.2 ratios to allocate the sum of trading fees and the share of donations actually received, separately for each currency. External LPs collect their own share of donations. Third-party pool proceeds and Uniswap protocol fees are outside the Cook ledger. [U4]
 
-实际收入按 poolId 和币种分别记录；收手续费前后应核对指定操作的实际到账量，不把共享金库的整个 ERC-20 余额当作本池本次收入。相同 stock 被多个 MEME 使用时，不能串账。
+Record actual proceeds separately by poolId and currency. Measure the actual amount received by the specific fee collection operation. The shared Vault's total ERC-20 balance cannot identify a pool's current proceeds. Keep ledgers separate when several MEME tokens use the same stock token.
 
-### 8.2 分配比例
+### 8.2 Allocation Ratios
 
-创建者配置 D、B、V，均非负，并满足：
+The creators must set values for D and B, both of which must be non-negative, and must satisfy the following conditions:
 
 $$
 D+B+V=70\%
 $$
 
-每次 harvest 根据当前池登记的发行 MEME 和绑定 stock 的合约地址选择下表对应列。若 DOG 项目绑定已发行的 CAT 作为 stock，DOG 池实收的 CAT 用于以 CAT 计价的分红、回购等预算。只有该池实收的 DOG 才按本项目的 D+B 比例直接销毁。
+For each harvest, select the matching column below using the addresses of the launch MEME and bound stock registered for the current pool. If a DOG project uses an existing CAT token as stock, CAT received by the DOG pool funds dividends, buybacks, and other purposes denominated in CAT. Only DOG received by that pool is burned directly at the project's D+B rate.
 
-| 用途 | 以 stock 实收的收益 | 以 MEME 实收的收益 |
+| Uses | The returns received through stocks | Amounts actually received from MEME |
 | --- | ---: | ---: |
-| 平台 | 10% | 10% |
-| 原发行仓位 LP 预算 | 20% | 20% |
-| 持有人 stock 奖励预算 | D | 0 |
-| 本池 stock 回购预算 | B | 0 |
-| 直接 MEME 销毁 | 0 | D+B |
-| Dev 收益 | V | V |
+| platform | 10% | 10% |
+| Original Launch Position LP Budget | 20% | 20% |
+| Holder's stock reward budget | D | 0 |
+| Pool stock buyback budget | B | 0 |
+| Burn directly to MEME | 0 | D+B |
+| Dev revenue | V | V |
 
-两池共用同一套比例。比例创建后不可变更，不允许发行后将分红改成 Dev 收益。
+Both pools use the same set of ratios. The ratios cannot be changed after they are created. It is not allowed to change the distribution from dividends to Dev income after the launch.
 
-示例：D=40%、B=20%、V=10%。收到 100 stock 时，平台 10、LP 20、分红 40、回购 20、Dev 10；收到 1,000 CAT 时，平台 100、LP 200、直接 burn 600、Dev 100。例子不代表默认模板已固定。
+For example, with D=40%, B=20%, and V=10%, a harvest of 100 stock allocates 10 to the platform, 20 to LP, 40 to dividends, 20 to buybacks, and 10 to Dev. A harvest of 1,000 CAT allocates 100 to the platform, 200 to LP, 600 to direct burns, and 100 to Dev. These figures are illustrative and do not set a default template.
 
-### 8.3 分账账本
+### 8.3 Revenue Ledgers
 
-至少区分以下负债或用途余额：
+At a minimum, distinguish between the following types of liabilities or usage balances:
 
-| 账本 | 归属维度 | 使用限制 |
+| ledger/book | Affiliation dimension | Usage restrictions |
 | --- | --- | --- |
-| 平台待领 | 币种与收益归属 | 仅平台交易手续费收款人可领取已记账的 10% 份额 |
-| LP 待投 | poolId × 币种 | 只能增加该池原发行仓位 |
-| 分红预算 | MEME × 奖励资产 × epoch | 仅用于对应周期持有人奖励 |
-| 回购可用 | poolId × stock | 只能在指定池买对应 MEME 并 burn |
-| Dev 待领 | MEME × 币种 × Dev | 仅指定收益人可领取 |
-| 分账舍入余额 | poolId × 币种 | 保留并参与后续累计分配，不私自归平台 |
+| The platform is waiting for you to claim it. | Currency and revenue attribution | Only those who receive payment for platform transaction fees can claim a 10% share of the recorded fees. |
+| LP pending investment | poolId × Currency | It can only increase the original launch position of this pool. |
+| Dividend budget | MEME × Reward Assets × Epoch | Only used for rewards for holders during the corresponding period. |
+| Buyback available | poolId × stock | Only the corresponding MEME available in the specified pool can be purchased and used. |
+| Dev is waiting to be picked up. | MEME × Currency × Development | Only the designated beneficiaries can claim the benefits |
+| Revenue Allocation and Rounding Remainder | poolId × Currency | I will retain my share of the subsequent distributions and not take any actions that would benefit myself at the expense of the platform. |
 
-平台与 Dev 可在展示层聚合同币种收益，但底层必须能追溯来源。LP 与回购预算保留来源池归属，不跨池补贴。
+The platform and developers can aggregate revenue for the same currency at the presentation level. However, the underlying data must be traceable back to its sources. LP and buyback budgets remain within their respective source pools, and no subsidies are allocated across pools.
 
-### 8.4 抵抗高频小额收手续费造成的取整偏差
+### 8.4 Rounding Across Frequent Small Harvests
 
-每个 poolId、每种币分别维护累计实收 F 及各用途的累计已分配金额 Aj。在同一池、同一币种、累计实收 F 相同的前提下，各用途的累计分配必须一致。Uniswap V4 结算仓位收益时按原生整数单位取整，不同领取时点可能得到不同的累计实收。Cook 以实际到账量更新 F。[U4]
+For each poolId and each currency, the cumulative amounts actually received F and the cumulative allocated amounts Aj for each purpose are maintained separately. Under the condition that the cumulative amounts actually received F are the same for the same pool and the same currency, the cumulative allocations for each purpose must be consistent. When calculating the profits of Uniswap V4 settlement positions, the results are rounded to the nearest integer. Therefore, different claim points may result in different cumulative amounts actually received. Cook updates the F based on the actual amount received. [U4]
 
 $$
 \mathrm{Entitlement}_j=\left\lfloor\frac{F\times bps_j}{10,000}\right\rfloor
@@ -397,759 +397,759 @@ $$
 \mathrm{NewAllocation}_j=\mathrm{Entitlement}_j-A_j
 $$
 
-新分配后更新 Aj。各分支取整后的剩余保留在专用舍入余额中。不得每次向下取整后把余数给平台或 Dev，否则调用者可通过拆分 harvest 改变分配结果。
+After the new allocation, update Aj. The remaining amount after rounding is retained in the dedicated rounding remainder. It is not allowed to give the remainder to the platform or Dev after each round of rounding. Otherwise, the caller can change the allocation result by splitting the harvest.
 
-每次 harvest 按同一 poolId、同一币种的最小单位核对：`上次舍入余额 + 本次实收 = 本次各用途新增分配之和 + 本次剩余舍入余额`。新增分配包含本次释放的历史舍入余额。例如按第 8.2 节的比例，首次收到 9 个 stock 最小单位，分出 5 个、留下 4 个。第二次收到 1 个，合计可分出 5 个，舍入余额归零。
+Each harvest is checked against the same poolId and the smallest unit of the same currency: `previous rounding remainder + fees received in this harvest = sum of new allocations + new rounding remainder`. The newly allocated amount includes the historical rounding remainder from this release. For example, according to the ratio in Section 8.2, if 9 stock units are received at first, 5 units are distributed and 4 remain. When 1 unit is received second, a total of 5 units can be distributed, and the rounding remainder becomes zero.
 
-### 8.5 归集与销毁
+### 8.5 Harvesting and Burning
 
-收手续费使用零 L 变化的标准方式。本金变化不得被当作费用。归集后按固定规则记账，平台、Dev 与持有人的领取使用各自的独立入口。
+Collect fees using the standard zero-liquidity-delta operation. Changes in principal are excluded from fees. Record the proceeds under the fixed allocation rules. The platform, Dev recipients, and holders claim through their own entry points.
 
-批量 harvest 在同一笔交易中逐池核对实收并分账。任一池失败，整个批次回滚，包括此前池的领取、分账、奖励预算和随附的 MEME 销毁。维护端将失败批次拆为独立的单池调用重试。每个池以实际成功入账的区块时间确定 UTC 日并资助次日奖励。
+A harvest batch verifies proceeds and allocates them per pool within the same transaction. If any pool fails, revert the entire batch, including all earlier collections, allocations, reward budgets, and associated MEME burns. The keeper retries a failed batch as single-pool calls. For each pool, the UTC day of the successful allocation is determined by the block timestamp and funds the next day's rewards.
 
-harvest 按第 8.4 节计算本次新增归属 D+B 的 MEME 数量。金额大于零时，必须在同一笔交易中 burn 该数量，使 totalSupply 同额减少并记录来源池。burn 失败则本次 harvest 的收费与分账一并回滚。
+Calculate the number of MEME units that are newly allocated to D+B according to Section 8.4. If the amount is greater than zero, it must be burned in the same transaction, resulting in a corresponding reduction in totalSupply. If the burning fails, the revenue allocation for this harvest will be rolled back.
 
-任何直接转入共享金库、尚无法归属的资产，不自动计为某池手续费，也不允许通过任意 sweep 取走有账资金。实际托管余额须至少覆盖全部相应账本负债；未分配转入单独展示。
+Any assets that are directly transferred to the shared Vault and cannot yet be assigned to a specific pool will not be automatically counted as fees for a certain pool. It is also not allowed to withdraw any funds that are recorded in the ledger through any sweep operation. The actual managed balance must cover at least all the liabilities associated with the corresponding ledger; unallocated transfers will be displayed separately.
 
-只有实际收到 stock 收益且 D 大于零时才增加 stock 奖励。连续卖盘主要产生 MEME 费用时，不承诺新增 stock 分红。
+Stock rewards are only awarded when actual stock gains are received, and the value of D is greater than zero. When continuous selling actions primarily result in MEME fees, no additional stock rewards will be offered.
 
-## 9 持仓时间分红
+## 9 Holding-Time Dividends
 
-### 9.1 用户资格
+### 9.1 User Eligibility
 
-用户通过一次链上操作开启某个 MEME 的分红资格。开启后无需质押，钱包内符合条件的余额按持有时间累计权重。资格不追溯到开启之前。
+Users can obtain the qualification to receive dividends from a certain MEME through an on-chain operation. Once the qualification is obtained, there is no need to pledge any assets. The balance in the wallet that meets the requirements will be weighted based on the duration of ownership. The qualification does not carry over from the time it was initially obtained.
 
-用户可随时关闭并重新开启本人的分红资格。关闭时保留此前累计的权重及历史可领金额，关闭期间贡献的权重为零。重新开启后，从该次开启的链上时间起继续按实际余额计权。转出或卖掉 MEME 同样保留此前权益。普通账户和具备调用能力的合约钱包均可参与，不使用 tx.origin 限制智能钱包。
+Users can disable and re-enable their own dividend eligibility at any time. Disabling preserves previously accrued weights and historical claimable amounts, and accrual is zero while disabled. Re-enabling resumes weight accrual based on the actual balance from the new on-chain timestamp. Transferring or selling MEME also preserves previously accrued rights. Externally owned accounts and contract wallets that can make the calls can participate. Do not restrict smart wallets using tx.origin.
 
-明确排除 PoolManager 持有的该 MEME、协议金库、发行流程库存、销毁地址及其他固定系统账户。V4 PoolManager 是共享合约，不能把每个 PoolId 当作一个独立 ERC-20 持币地址。
+It clearly excludes the MEME held by PoolManager, the protocol Vault, the launch process inventory, the burn address, and other fixed system accounts. V4 PoolManager is a shared contract; therefore, each PoolId cannot be treated as an independent ERC-20 coin address.
 
-外部 LP 的底层 MEME 在 PoolManager 中，不因其 LP NFT 自动获得钱包持币分红；外部 LP 已有原生手续费收益。未知第三方合约未主动开启资格时，不自动占用奖励分母。
+The MEME underlying external LP positions is held in PoolManager. Holding an LP NFT does not make that underlying MEME eligible for wallet dividends. External LPs earn native fees. An unknown third-party contract contributes to the reward denominator only if it opts in.
 
-### 9.2 时间权重
+### 9.2 Time Weight
 
-对用户 i、周期 e：
+For user i and cycle e:
 
 $$
 W_{i,e}=\int_e \mathbf{1}_{i,\mathrm{eligible}}(t)\,b_i(t)\,dt
 $$
 
-全体合格持仓的时间权重为：
+The time weight of all eligible positions is:
 
 $$
 W_e=\int_e S_{\mathrm{eligible}}(t)\,dt=\sum_i W_{i,e}
 $$
 
-若周期 e 中奖励资产 a 的固定预算为 Dea：
+If the fixed budget for rewarding asset a during the period e is Dea:
 
 $$
 \mathrm{Reward}_{i,e,a}=\left\lfloor D_{e,a}\frac{W_{i,e}}{W_e}\right\rfloor
 $$
 
-分母使用合格持仓的时间积分，不能使用 totalSupply、周期末余额或领取时余额。相同 CAT 权重同时参与 A、B 两种 stock 奖励，不区分用户在哪个池买入。
+The denominator uses the time integral of qualified positions. It cannot use totalSupply, final balance, or balance at the time of claim. The same CAT weight is used for both A and B stock rewards, regardless of which pool the user purchased from.
 
-例如，1,000 CAT 持有 24 小时与 1,000 CAT 持有 12 小时的权重是 2:1。完整周期指奖励预算覆盖完整 UTC 日，不要求用户必须从头持有到尾；中途加入按实际时间计算。
+For example, the weight ratio between 1,000 CATs holding for 24 hours and 1,000 CATs holding for 12 hours is 2:1. “Complete cycle” means that the reward budget covers the entire UTC day, without requiring users to hold the tokens from start to end. Users who join midway through the cycle will be counted based on the actual time they spent participating.
 
-若某日只有一个钱包贡献了正权重，则其个人权重等于该日总权重，周期结束后可领取每种奖励币的全部当日预算。例如当天预算为 100 枚 A，唯一有正权重的钱包只持有了半天，也可领取全部 100 枚 A。
+If only one wallet contributes positive weights on a certain day, then the individual's weight will equal the total weight for that day. After the cycle ends, the user can claim all the rewards for that day. For example, if the daily budget is 100 A, and the only wallet with positive weights held only half of the A, the user can still claim all 100 A.
 
-该设计参考成熟 TWAB 累计余额方法，但不直接照搬参考合约的活动期限、账户位宽或历史保留限制。[U10][U11]
+The design uses established TWAB cumulative-balance accounting. The reference implementation's activity period, account field widths, and history retention limits do not carry over. [U10][U11]
 
-### 9.3 UTC 周期与资金归属
+### 9.3 UTC Epochs and Budget Attribution
 
-| 时点 | 行为 |
+| Time points | behavior |
 | --- | --- |
-| D 日实际领取并分账 stock 收益 | 将分红份额计入 D+1 日预算 |
-| D+1 日 00:00:00 UTC | 对应奖励周期开始，预算封存 |
-| D+1 日全天 | 累计各用户与全局持仓时间 |
-| D+2 日 00:00:00 UTC 起 | 周期结束，用户可领取最终奖励 |
+| Claim and revenue allocation of stock earnings on Day D | Record the dividend shares in the budget for day D+1. |
+| D+1 day, 00:00:00 UTC | The corresponding reward cycle begins. The budget will be locked in for the duration of this cycle. |
+| D+1 day, throughout the day | Cumulative holding time for each user and the overall system |
+| Starting from 00:00:00 UTC on D+2 day | When the cycle ends, users can claim their final rewards. |
 
-stock 收益的分红归属按实际领取入账日确定。此前累积的交易手续费和池捐赠份额一并资助后续周期，不能回填已经开始或结束的奖励周期。
+The distribution of stock dividends is determined based on the actual date of claim. Any accumulated transaction fees and pool donations will be used to support subsequent cycles. It is not possible to roll back reward cycles that have already begun or ended.
 
-跨 UTC 日累计的舍入余额，在本次 harvest 首次形成可分配的整数份额时入账。例如分红比例为 40%，此前累计收入为零。周一收到 9 个 stock 最小单位，分红 3 个，计入周二奖励。周二再收到 1 个，累计分红达到 4 个，新增的 1 个计入周三奖励。
+The rounding remainder accumulated over multiple UTC days. This amount is recorded when the first distributable integer share is generated during this harvest. For example, if the dividend ratio is 40%, and the cumulative income is zero before now. On Monday, 9 stock units were received, with 3 units being allocated as dividends and credited to the rewards for Tuesday. On Tuesday, another 1 unit was received, bringing the total number of allocated dividends to 4. The newly received 1 unit is credited to the rewards for Wednesday.
 
-合约按时间戳计算 epoch，无需有人恰好在 UTC 午夜发交易。长期不转账的余额也应能通过累计值外推正确计算边界。北京时间 UTC+8 的对应日界线为每天 08:00。
+The contract uses timestamps to determine its epoch, eliminating the need for transactions to occur exactly at midnight UTC. Balances that remain untransferred for a long time should still be able to be accurately calculated based on cumulative values. The boundary between Beijing Time UTC+8 and UTC midnight is marked at 08:00 every day.
 
-### 9.4 Checkpoint 与历史保留
+### 9.4 Checkpoints and Historical Data Retention
 
-每次资格或余额变化，先按旧余额与旧资格更新个人、必要时更新全局累计值，再调整实时余额和 eligibleSupply。必须覆盖 transfer、mint、burn、opt-in、opt-out、自转账以及 eligible 与非 eligible 之间的转账。
+When eligibility or balance changes, first update the holder's cumulative weight and, if needed, the global cumulative weight using the old balance and eligibility. Then update the current balances and eligibleSupply. Cover transfer, mint, burn, opt-in, opt-out, transfers to self, and transfers between eligible and ineligible accounts.
 
-同一时间戳借入并归还的余额不产生额外 token-seconds。两个合格账户之间转账不改变总 eligibleSupply，但必须正确更新双方历史。
+Balances borrowed and returned at the same timestamp do not generate any additional token-seconds. Transfers between two valid accounts do not change the total eligibleSupply amount, but both parties’ historical records must be updated correctly.
 
-V1 的已成熟奖励不自动过期。实现应保留能够恢复所有已结束奖励周期权益的链上历史，或使用等价的不可丢失权益固化方案。可以压缩当前周期记录，但不能覆盖已经决定历史权益的累计信息。
+The mature rewards in V1 do not expire automatically. It is necessary to maintain on-chain records that can restore the rights and interests associated with all completed reward cycles, or use equivalent loss-resistant rights consolidation solutions. It is possible to compress the records of the current cycle, but the cumulative information related to the historical rights and interests cannot be overwritten.
 
-PoolTogether 参考采用的环形记录与有限 epoch 位图不等于 Cook 的领取期限。超过一年、超过 256 个周期仍应正确领取；只在后端保存历史不足以保证链上领取能力。[U10][U11]
+PoolTogether: The circular records and limited epoch bitmaps used in the system do not match Cook's claim period. If it exceeds one year or 256 cycles, the claim should still be valid. The history is only stored in the backend to ensure on-chain claimability. [U10][U11]
 
-### 9.5 Claim 操作
+### 9.5 Claim Operations
 
-claim 只结算并支付已结束周期的奖励，不触发回购，不为凑齐奖励卖 MEME，不强制先 harvest 所有发行仓位，也不依赖实时回购报价服务在线。
+The claim only settles and pays rewards for completed cycles. It does not trigger buybacks, does not involve selling MEMEs to complete rewards, does not force the harvest of all launched positions, and does not rely on real-time buyback quotes for online operations.
 
-用户选择奖励资产及一组已结束 epoch。V1 单笔最多提交 30 个 epoch，可选择一种或两种绑定 stock。超过 30 个时分批领取，历史权益继续保留。上线前按 P09 在目标链验证 30 个周期、双币领取的 gas。
+Users select reward assets and a set of ended epochs. V1 accepts up to 30 epochs and one or two of the bound stock tokens per transaction. Claim more than 30 epochs in batches. Historical entitlements remain available. Under P09, measure gas for a 30-epoch two-asset claim on the target chain before launch.
 
-合约按（用户、MEME、奖励币、epoch）识别每项权益。批量 claim 跳过已领取项，同一请求内的重复项只处理一次，其余应付项继续结算。已跳过的项目不会触发转账或改变对应负债。
+The contract identifies each entitlement based on (user, MEME, reward currency, epoch). Batch claims allow skipping items that have already been claimed. Duplicates within the same request are processed only once, while the remaining items continue to be settled. Items that have been skipped will not trigger any transfers or change the corresponding liabilities.
 
-领取入口防重入。合约在外部转账前更新本笔应付项的领取标记及负债，然后向调用用户本人付款。任一应付项转账失败，本笔全部新增支付、领取标记及负债变更一并回滚，先前成功领取的记录保持有效。用户可改选正常资产重试。
+The claim entry point prevents reentrancy. Update the claim flags and liabilities for all payable items before the first external transfer. Pay the calling user directly. If any payment fails, revert every new payment, claim flag, and liability change from that transaction. Earlier successful claims remain valid. The user can retry with a functioning asset.
 
-### 9.6 零分母与舍入
+### 9.6 Zero Denominator and Rounding
 
-仅当完整周期结束且总权重 We 为零时，才将该周期预算结转到尚未开始的下一个完整 UTC 周期。只要 We 大于零，就按第 9.2 节公式确定该周期的领取权益。结转可由任何人触发，并须有有界批量参数。
+The budget for this cycle will only be carried over to the next complete UTC cycle when the entire cycle ends and the total weight We is zero. As long as We is greater than zero, the claim rights for that cycle will be determined according to the formula in Section 9.2. This carryover can be triggered by anyone, and it requires a bounded batch parameter.
 
-每个 MEME 按奖励币和来源周期分别结转一次。扣除来源预算、增加目标预算和标记已结转在同一笔交易中完成。重复提交同一项时两边预算均不再变化，结转 A 币后仍可单独结转 B 币。
+Each MEME is transferred separately based on the reward currency and the cycle of its origin. The adjustments involve deducting from the source budget, adding to the target budget, and marking those items as having been transferred within the same transaction. When the same item is submitted again, neither of the budgets will change. After transferring A currency, it is still possible to transfer B currency separately.
 
-正常周期中，未被领取的金额不等于可回收尘埃。用户级向下取整产生的余额与尚未领取权益应保留在对应账本，不默认归平台、Dev、回购或复投。V1 不设置管理员到期扫走奖励的入口。
+Unclaimed rewards in an eligible epoch cannot be recovered as dust. Remainders from rounding down per holder and unclaimed entitlements stay in their respective ledgers. They are never automatically assigned to the platform, Dev, buyback, or compounding. V1 exposes no administrator sweep for expired rewards.
 
-## 10 原发行仓位自然复投
+## 10 Compounding into the Original Launch Position
 
-### 10.1 复投目标
+### 10.1 Compounding Target
 
-每个池只有其登记的原始发行仓位。发行 LP 实收收益的 20% 进入本池复投预算，用于增加原仓位的 L，保持同一 PoolKey、同一 NFT、同一 tickLower/tickUpper。新增本金同样永久锁定。
+Each pool has one registered original launch position. Allocate 20% of the launch LP proceeds actually received to that pool's compounding budget. Use it to increase liquidity L in the same PoolKey, NFT, and tickLower/tickUpper range. Added principal is permanently locked.
 
-不建立全区间仓位、不建立备用宽区间、不迁移、不从原仓位抽取本金重新分配。
+V1 creates neither a full-range position nor a backup wide-range position and provides no migration or withdrawal of original principal for reallocation.
 
-### 10.2 资金来源与配对
+### 10.2 Sources and Pairing of Funds
 
-只使用该池已分账的 stock 与 MEME LP 预算，按当前价格和原区间所需比例匹配。V1 不为复投主动 swap；单边余额不足时等待另一币种积累。
+Use only the stock and MEME allocated to the pool's LP budget. Pair them in the ratio required by the current price and original position range. V1 performs no swap to fund compounding. If either balance is insufficient, wait for that currency to accumulate.
 
-不能把两币机械按现值各一半投入原发行区间。所需比例由当前价格和原区间决定。实际投入分别不得超过两个 LP 账本余额，未使用余额仍归这个池。
+Determine the amounts from the current price and original range. An equal-value split is not a general rule. Spending for each currency must stay within its LP ledger balance. Unused balances stay with the pool.
 
-### 10.3 执行流程
+### 10.3 Execution Sequence
 
-1. 查询并展示本池原仓位状态和 LP 预算。
-2. 校验复投许可、目标仓位、当前区间和允许价格范围。
-3. 先对本池仓位 harvest 并按完整比例分账。
-4. 将本次分得的 LP 份额计入可用预算。按分账后的两币预算、当前价格与许可的最大投入计算新增 L。若仅因可投入金额不足而达不到数量门槛或最低新增 L，保留本次 harvest、分账及已执行的销毁，结束本次调用，原仓位 L 保持不变。
-5. 使用官方增加流动性动作及明确的最大两币投入，增加原 NFT 的 L。
-6. 实际加仓成功后，在同一笔交易中消费本次复投许可的 nonce，按实际支出扣减 LP 预算，记录新增 L 和实际两币数量。
+1. Read and display the state of the pool's original position and its LP budget.
+2. Validate the compounding permit, target position, current range, and permitted price range.
+3. Harvest the pool's position first and allocate the proceeds across all configured shares.
+4. Credit the LP allocation to the available budget. Calculate added L from the post-allocation balances of both currencies, the current price, and the maximum inputs in the permit. If the available amounts alone are too small to meet the spending threshold or minimum added L, keep the harvest, allocations, and burns, and return with the original position's L unchanged.
+5. Use the official liquidity increase action with explicit maximum inputs for both currencies to increase L in the original NFT.
+6. When the increase succeeds, consume the compounding permit nonce in the same transaction, deduct the amounts actually spent from the LP budget, and record added L and the actual amounts of both currencies.
 
-先 harvest 是为了避免 PositionManager 增仓时自动实现未分配费用，并把本应属于平台、分红或 Dev 的金额隐式抵扣成 LP 本金。最后一次 harvest 与 increase 之间不进行会产生新费用的市场交换。[U12]
+Harvest first so the PositionManager cannot realize unallocated fees during a liquidity increase and implicitly use amounts owed to the platform, dividends, or Dev as LP principal. Make no swaps that generate new fees between the last harvest and the increase. [U12]
 
-实际执行加仓失败时，整笔复投交易回滚，包括同笔已执行的 harvest、分账和销毁。独立 harvest 入口仍可使用。
+If the liquidity increase fails, revert the entire compounding transaction, including its harvest, allocations, and burns. The standalone harvest entry point remains available.
 
-跳过加仓或整笔回滚均保留本次复投许可的 nonce。调用者可在许可有效期内重试，每次提交都须重新校验许可、nonce、价格范围、投入上限和最低新增 L。同一许可即使由多个调用者提交，也最多成功增仓一次。
+Skipping the liquidity increase or reverting the transaction leaves the compounding permit nonce unconsumed. The caller can retry while the permit is valid. Each submission rechecks the permit, nonce, price range, input caps, and minimum added L. The same permit can succeed at most once even if multiple callers submit it.
 
-### 10.4 价格与数量保护
+### 10.4 Price and Amount Protections
 
-本池成功回购后，只要两币 LP 预算和复投保护条件满足，即可立即复投。6 小时冷却与当前回购预算的 10% 上限仅适用于回购。复投使用本池 LP 预算，成功后保留原有的上次成功回购时间。
+Compounding can run immediately after a successful buyback when both LP balances and the compounding protections permit it. The six-hour cooldown and the 10% cap on the current buyback budget apply only to buybacks. Compounding draws from the pool's LP budget and leaves its last successful buyback timestamp unchanged.
 
-任何人均可提交复投交易，合约执行前必须验证报价服务签发的复投许可。缺少有效签名时拒绝执行。
+Anyone can submit a compounding transaction. Before executing, the contract must verify a compounding permit issued by the quote service and reject requests without a valid signature.
 
-共享报价服务为复投签发短时保护参数，约束 poolId、tokenId、两币最大支出、最低新增 L、可接受价格范围、deadline、nonce 和 policyVersion。保护机制不产生主动配币交易。签发服务离线时，持已有许可者仍可按链上条件提交复投。链上换钥后按第 14.3 节校验新版本，缺少有效许可时预算继续保留。
+The shared quote service signs short-lived compounding protections that bind poolId, tokenId, maximum spending for both currencies, minimum added L, acceptable price range, deadline, nonce, and policyVersion. These protections do not cause any swap to balance the assets. If the service is offline, holders of existing permits can still submit them subject to on-chain checks. After on-chain signer rotation, verify the new version under Section 14.3. Keep the budget when there is no valid permit.
 
-许可有效期、可接受价格范围、两币最大投入及最低新增 L 的具体参数按 P06 校准。无 Hook V4 没有原生 TWAP 可直接使用，不能把即时池价包装成不可操纵的价格依据。[U13]
+Calibrate permit validity, acceptable prices, maximum inputs for both currencies, and minimum added L under P06. Hookless V4 provides no native TWAP. Do not present the current pool price as manipulation-proof. [U13]
 
-### 10.5 暂缓条件
+### 10.5 Conditions for Deferring a Liquidity Increase
 
-| 条件 | 行为 |
+| conditions | behavior |
 | --- | --- |
-| 本次 harvest 分账后任一侧预算仍不足以形成有效增仓 | 保留分账结果与本池 LP 预算，跳过加仓 |
-| 当前价不在原发行仓位的有效区间 | V1 暂缓，不扩大区间 |
-| 因可投入金额太小而达不到最低新增 L 或金额门槛 | 保留本次分账，展示跳过原因 |
-| 报价过期或价格偏离保护范围 | 拒绝当前执行，可重新获取报价 |
-| tick 容量或原生数值限制不满足 | 不投入，保留预算 |
-| 实际加仓时 stock 转账或原生合约调用失败 | 整笔复投交易回滚，含本次 harvest 和分账 |
+| After the revenue allocation for this harvest, the budgets on both sides are still insufficient to effectively increase the inventory. | Keep the revenue allocation results and the LP budget of this pool, and skip the additional investment. |
+| The current price is not within the valid range of the original launch position | V1 is postponed for now; the range will not be expanded. |
+| The amount that can be invested is too small to meet the minimum requirement for adding L units or reaching the required amount. | Keep this revenue allocation for now, and show the reason for skipping it. |
+| The offered price has expired, or the price is far from the acceptable range. | Reject the current execution and obtain a new quote. |
+| Tick capacity or native value limits are not met. | No investments needed; keep the budget intact. |
+| Failed to transfer stocks or call native contracts during the actual trading session. | The entire compounding investment transaction is rolled back, including this harvest and revenue allocation |
 
-复投增加的是原区间内深度，不能保证范围外交易继续，也不能保证积累的 20% 每次都立即全部投入。
+Compounding adds depth inside the original range. Trading outside that range and immediate deployment of the full accumulated 20% allocation are not guaranteed.
 
-## 11 公开回购与销毁
+## 11 Public Buybacks and Burns
 
-### 11.1 操作独立与触发资格
+### 11.1 Independent Operation and Eligibility
 
-回购是独立链上操作，与持有人 claim 分开。任何人，包括不持有 MEME、未开启分红、没有可领分红的用户或合约钱包，都可以提交符合条件的交易。分红比例为零时，回购仍可独立工作。
+A buyback is an independent on-chain operation, separate from a holder's claim. Anyone can submit an eligible transaction, including users or contract wallets with no MEME, no dividend opt-in, or no dividends to claim. Buybacks also work when the dividend share is zero.
 
-公开触发不意味着调用人可以自行决定公共资金的成交价格。调用人需要提交有效的 Cook 签名报价，合约校验后在指定原生池真实执行 stock→MEME，再销毁本次获得的 MEME。
+Public execution still requires a valid quote signed by Cook. After verification, the contract executes stock → MEME in the specified native pool and burns the MEME acquired by that swap.
 
-### 11.2 回购预算的精确定义
+### 11.2 Buyback Budget
 
-设 Bp 为池 p 执行前的可用回购预算。Bp 只包括：该池已经领取、已经按 B 比例分账、尚未使用的 stock。
+Let Bp denote Pool p's available buyback budget immediately before execution. It consists only of stock harvested by that pool, allocated at share B, and still unspent.
 
-Bp 不包括未领取 LP 费用、其他池预算、平台或 Dev 收益、分红、LP 20% 预算、金库未归属转入以及 PoolManager 的全部储备。共享金库的同名 stock 总余额不能替代 Bp。
+Exclude unharvested LP fees, other pools' budgets, platform and Dev proceeds, dividends, the 20% LP allocation, unallocated direct transfers to the Vault, and all PoolManager reserves. Use the per-pool budget Bp regardless of the total balance of the same stock token in the shared Vault.
 
-### 11.3 六小时冷却
+### 11.3 Six-Hour Cooldown
 
-每个池单独计时。首次回购的最早执行时间为该池创建成功的链上时间戳 `createdAt + 21,600 秒`。此后以该池上次成功回购的时间戳 `lastSuccess + 21,600 秒` 为准。达到该时间点即可继续校验预算、报价等条件。A 池回购不重置 B 池冷却。
+Each pool has its own cooldown. The first buyback can execute at `createdAt + 21,600 seconds`, measured from the on-chain creation timestamp. Subsequent buybacks become eligible at `lastSuccess + 21,600 seconds` after the last successful buyback for that pool. At or after that time, check the budget, quote, and other conditions. A buyback in Pool A does not reset Pool B's cooldown.
 
-只有真实交换并成功 burn 才更新 lastSuccess。查询、条件未成熟、小额跳过、无效签名、交换或销毁失败均不刷新冷却。达到冷却时间只是获得执行资格，不保证此刻一定成交，也不会自动产生链上交易。
+Only a completed swap and successful burn update lastSuccess. Reads, premature attempts, skips for small amounts, invalid signatures, and failed swaps or burns leave it unchanged. Passing the cooldown grants eligibility. Execution still depends on the other checks and requires a submitted transaction.
 
-### 11.4 单次最多当前余额的 10%
+### 11.4 Per-Execution Cap of 10% of the Current Budget
 
-签名报价中指定本次 stock 输入量 q，执行前合约重新读取 Bp，检查：
+The signed quote specifies the stock input q. The contract reads Bp again immediately before execution and checks the following bound.
 
 $$
 0<q\le\left\lfloor\frac{B_p}{10}\right\rfloor
 $$
 
-q 是本次包含 Uniswap swap 费用在内的 stock 总支出额度，不是在 q 之外再从预算支付手续费。触发者支付的 BNB gas 不计入 stock 回购预算，V1 不另行补贴执行者或偷偷减少用户分红。
+q is total stock spending including Uniswap swap fees. The budget pays no fee in addition to q. The executor pays its own BNB gas outside the stock buyback budget. V1 offers no executor subsidy and makes no deductions from dividends to fund one.
 
-签名时 Bp=1,000、q=100，若执行时 Bp 增至 2,000，仍只执行签名的 100；若执行时 Bp 降至 900，旧报价超出当前 90 的上限，应拒绝，不能自动改成 90 并沿用原签名。
+If Bp=1,000 and q=100 at signing, an increase to Bp=2,000 still permits only the signed input of 100. If Bp falls to 900, the quote exceeds the current cap of 90 and must be rejected. Do not change q to 90 and reuse the signature.
 
-V1 不增加一个未定义的每日固定额度。没有新增费用时，连续四次各花当前余额的 10%，合计消耗原余额 34.39%，并非固定每日 40%。后续若增加独立日额度，必须另行明确计量窗口和规则。
+V1 has no separate fixed daily cap. With no new fees, four executions each spending 10% of the current balance spend 34.39% of the original balance in total. A future independent daily cap would need a defined measurement window and rules.
 
-### 11.5 最小金额与跳过
+### 11.5 Minimum Amount and Skips
 
-最小执行额按池内 stock 的原始单位定义，每枚 stock 等于 `10^18` 个原始单位。不得对所有 stock 统一采用“100 个币”之类的面值门槛。
+Define the minimum execution amount in base units of the pool's stock token. One stock token equals `10^18` base units. Avoid a uniform face-value threshold such as 100 tokens for every stock token.
 
-报价策略根据 stock 单位、实际交换规模、预计 gas 与最小有效烧毁量确定最小执行额，并将该正数门槛写入签名许可。生产参数按 P04、P05 校准。
+The quote policy sets a minimum execution amount based on stock units, actual trade size, estimated gas, and minimum meaningful burn quantity. Include this positive threshold in the signed permit. Calibrate production parameters under P04 and P05.
 
-若 floor(Bp/10) 小于最小执行额，或报价允许的有效 q 仍过小，返回可解释的跳过状态，预算继续保留。尾余额可能长期存在；不能为清理尾余额突破 10% 上限或改成全额回购。
+If floor(Bp/10) is below the minimum execution amount or the quote's valid q is still too small, return a skip reason and retain the budget. A residual balance may persist. It provides no exception to the 10% cap and cannot be spent all at once to clear it.
 
-### 11.6 一笔交易最多一个池
+### 11.6 One Successful Pool Buyback per Transaction
 
-每次入口只接收一个 poolId。同一 EVM 交易内，全平台最多一个池成功回购。若 A、B 两池各自满足回购条件，A 先完成交换并销毁后，对 B 的调用返回 Skipped，原因为“本交易已有成功回购”。A 的结果保留，B 的 stock 预算、许可 nonce 和冷却时间均保持调用前的值。
+Each call accepts a single poolId. Across the platform, at most one pool can execute a successful buyback within the same EVM transaction. If Pools A and B both qualify and A swaps and burns first, B returns Skipped with the reason that a buyback has already succeeded in the transaction. A's result is retained. B's stock budget, permit nonce, and cooldown stay at their pre-call values.
 
-仅限制函数参数或使用普通 nonReentrant 不足以阻止顺序调用。工程可以在全平台共享回购执行器上使用交易生命周期标记；成功标记保持到交易结束，失败回滚或 skip 不消耗它。EIP-1153 提供相应的交易内存储语义，BNB Chain 的 BEP-343 对应支持情况应随目标环境验证。[U15][U16]
+Restricting function arguments or using ordinary nonReentrant cannot prevent sequential calls. The shared buyback executor can use a transaction-scoped flag. A success flag persists until the transaction ends. A revert or skip does not consume it. EIP-1153 provides transaction-scoped storage, and target environments on BNB Chain must be tested for BEP-343 support. [U15][U16]
 
-该规则不限制其他正常的用户 swap，也不禁止下一笔独立交易处理另一个已成熟池。
+The rule leaves ordinary user swaps available and permits a separate subsequent transaction to process another eligible pool.
 
-### 11.7 有效报价与信任边界
+### 11.7 Valid Quotes and Trust Boundaries
 
-后台签发 EIP-712 结构化许可，至少绑定：
+The backend issues an EIP-712 structured permit that binds at least the following fields.
 
-| 字段 | 约束目的 |
+| Fields | Purpose of constraints |
 | --- | --- |
-| chainId 验证合约 版本 | 防止跨链、跨合约或跨策略误用 |
-| poolId MEME stock | 固定市场与输入输出资产 |
-| amountIn | 确定本次 stock 总输入 q |
-| minMemeOut | 确定最低实际 MEME 到账 |
-| minExecutionAmount | 本次许可遵守的原币最小执行门槛 |
-| validAfter deadline | 有效时间窗口，使用绝对时间 |
-| nonce policyVersion | 防止重放并支持明确的报价策略版本 |
+| Verify the contract version using chainId. | Prevent misuse across chains, contracts, and strategies. |
+| poolId MEME stock | Fixed markets and assets involved in input/output processes |
+| amountIn | Confirm the total amount of stock to be input this time: q |
+| minMemeOut | Determined the minimum actual amount of MEME to be transferred. |
+| minExecutionAmount | The minimum execution threshold in the original currency that this permit complies with |
+| validAfter deadline | Effective time window, using absolute time. |
+| nonce policyVersion | Prevent replaying of content, and support clear versions of quotation strategies. |
 
-Router、原生池、输出接收和 burn 去向由合约确定。调用人不能提供任意 Router、任意 calldata 或任意收款地址。EIP-712 本身不提供重放保护，必须由应用检查并消费 nonce。[U14]
+The contract determines the Router, native pool, output recipient, and burn destination. Callers cannot supply an arbitrary Router, calldata, or recipient. EIP-712 alone provides no replay protection. The application must check and consume the nonce. [U14]
 
-后台在确定区块上模拟指定单池交换，并对照本池历史观察、数据新鲜度、异常跳变和实际深度。历史不足、行情异常或金额过大时不给有效报价。这个过程不要求 Cook 管理 USDT–stock 池，也不要求每个 stock 都有美元喂价。
+The backend simulates the specified single-pool swap at a fixed block and checks it against that pool's historical observations, data freshness, abnormal price moves, and actual market depth. It withholds a valid quote if the history is insufficient, price data is abnormal, or the amount is too large. Cook can do this without operating a USDT–stock pool or requiring a USD price feed for every stock token.
 
-这是受信链下报价保护。签名证明报价被该服务认可，不证明价格客观公允；短 deadline 和最低输出不能消除允许范围内的夹子交易。报价服务离线仅停止签发新报价。任何人仍可提交已签发的报价，合约按执行时的有效期、签名者、策略版本、nonce、冷却、预算和成交保护条件决定能否执行。普通交易、独立 harvest、空奖励周期结转及已成熟分红领取均无需该服务在线。
+This protection relies on a trusted off-chain quoting service. A signature attests that the service approved the quote. It does not establish a fair market price. A short deadline and minimum output cannot rule out sandwich trades within the permitted bounds. If the service goes offline, it stops signing new quotes. Anyone can still submit an existing quote. The contract checks validity, signer, policy version, nonce, cooldown, budget, and execution protections at execution time. Ordinary trades, standalone harvests, empty-epoch rollovers, and matured dividend claims can continue while the service is offline.
 
-### 11.8 回购执行与成功判定
+### 11.8 Buyback Execution and Success Criteria
 
-1. 验证池登记、调用参数、有效报价和 nonce。若本交易已有成功回购，按第 11.6 节返回 Skipped，并在扣减预算前结束本次调用。
-2. 读取执行前 Bp，检查 6 小时、10% 上限和最小金额。
-3. 在受防重入保护的原子流程中，从本池可用回购预算扣减 q 一次，并预置执行状态。
-4. 调用固定的官方交易路径，在本池把 stock 换为 MEME。
-5. 检查实际 stock 支出与本次新增 MEME，不读取金库整个 MEME 余额当作输出。
-6. V1 回购必须完整成交。实际 stock 总支出须等于签名 q，实际新增 MEME 须至少达到 minMemeOut。任一条件不满足即整笔回滚。
-7. 对本次新增 MEME 调用真实 burn。
-8. 成功后保留第 3 步扣减后的余额，消费 nonce，更新 lastSuccess 并发出成功事件。
+1. Verify the pool registration, call parameters, signed quote, and nonce. If this transaction already contains a successful buyback, return Skipped under Section 11.6 before deducting from the budget.
+2. Read Bp immediately before execution and check the six-hour cooldown, 10% cap, and minimum amount.
+3. In an atomic, reentrancy-protected operation, deduct q once from the pool's available buyback budget and set the preliminary execution state.
+4. Use the fixed official swap path to trade stock for MEME in this pool.
+5. Measure the actual stock spent and the MEME newly received by this swap. The Vault's total MEME balance is excluded from output accounting.
+6. Require a full fill. Actual total stock spending must equal signed q, and new MEME received must be at least minMemeOut. Revert the whole transaction if either condition fails.
+7. Call burn on the MEME newly received in this buyback.
+8. On success, retain the budget balance after step 3, consume the nonce, update lastSuccess, and emit the success event.
 
-交换与销毁必须一起成功或一起失败。预置状态只在整笔成功后保留，失败全部回滚，不存在扣预算但未销毁的半完成状态。
+The swap and burn succeed or revert atomically. Preliminary state persists only on success. A failure rolls back the budget deduction and all other changes.
 
-回购正常支付原生手续费，可能为发行仓位带来新的收入。该收入留到后续正常 harvest 再分配，不在本次交易中递归执行收手续费和再次回购。
+A buyback pays native swap fees and can generate new income for the launch position. Allocate it at a later ordinary harvest. The current transaction does not recursively harvest or buy back again.
 
-### 11.9 返回状态与记录
+### 11.9 Return Status and Records
 
-| 情况 | 处理方式 | 是否改变成功时间或预算 |
+| situation | Processing methods | Should the success time or budget be changed? |
 | --- | --- | --- |
-| 同交易内另一池已成功回购 | 本池返回 Skipped，保留前一池的成功结果 | 否（本池） |
-| 冷却未到 | 预览提示，提交时可返回 Skipped | 否 |
-| 没有预算或金额过小 | 返回明确跳过原因 | 否 |
-| 缺少有效报价 | 界面不生成可执行交易 | 否 |
-| 签名非法 过期 nonce 已用 | 拒绝执行 | 否 |
-| 输入超出执行时 10% 上限 | 拒绝，重新报价 | 否 |
-| 输入未完整成交、实际产出不足或转账失败 | 整笔回购 revert | 否 |
-| swap 与 burn 均成功 | 记录实际支出与销毁量 | 是 |
+| Another pool within this transaction has been successfully repurchased. | This pool returns “Skipped”; the successful results from the previous pool are retained. | No (this pool) |
+| Not cooled down yet | Preview message: “Skipped” will be returned when submitting the request. | No |
+| No budget available, or the required amount is too small. | Return the specific reasons for skipping the operation. | No |
+| No valid quotes available | The interface does not generate any executable transactions. | No |
+| Invalid signature. Expired nonce has been used. | Refusal to execute | No |
+| The input exceeds the 10% limit at the time of execution. | Rejected. Please provide a new quote. | No |
+| Incomplete transaction details, insufficient output, or transfer failures have occurred. | The entire buyback amount will be returned. | No |
+| Both “swap” and “burn” operations were successful. | Record the actual expenditures and the amount burned | Yes |
 
-失败交易的事件会被回滚，后端不能依赖一个不存在的链上失败事件。界面用预览、模拟和交易回执解释失败。重复提交失败或过期许可不得延长池的冷却。
+Events from a reverted transaction are also reverted. Explain failures with previews, simulations, and transaction receipts instead of relying on an on-chain failure event. Repeated failed or expired permit submissions must never extend the pool's cooldown.
 
-## 12 平台与 Dev 收益领取
+## 12 Claiming Platform and Dev Proceeds
 
-平台与 Dev 按收到的原币领取自己已经记账的收益，不自动兑换成 USDT 或 stock。领取接口只能支出调用收益人有权领取的账本额度，不能读取金库总余额进行支付。
+The platform and Dev recipients claim their recorded proceeds in the currencies actually received, with no automatic conversion to USDT or stock. Each entry point spends only the ledger amounts the calling recipient is entitled to claim. The overall Vault balance does not determine the payment.
 
-可以选择单个资产领取，避免某个异常 token 阻塞其他币种。两个平台收款角色可分别换址。仅该角色当前收款人可将角色转让给新地址，转让生效后，新地址接管该角色的换址权、全部历史未领余额及未来收入。旧地址失去该角色的权限，另一角色的收款人、权限和账本维持原状。
+Allow single-asset claims so an abnormal token cannot block other currencies. The two platform recipient roles can be transferred independently. Only the current recipient of a role can transfer it. When a transfer takes effect, the new address assumes the authority to transfer the role, all historical unclaimed proceeds, and future income. The old address loses authority over that role. The other role's recipient, permissions, and ledger are unaffected.
 
-Dev 收益仅由创建时登记的非零 Dev 收款地址调用领取，并支付到该地址。创建钱包 X 指定 Y 时，Y 可调用并收款，X 单凭创建者身份无权领取。项目创建成功后，创建者、平台及 Dev 均无权更换 Y。
+Only the nonzero Dev recipient registered at creation can claim the project's Dev proceeds, and payment goes directly to that address. If creator wallet X designates Y, only Y can claim and receive the payments. Once the project is created, the recipient is fixed, including for the creator, platform, and Dev.
 
-领取先扣减对应权益，再进行外部转账；转账失败须回滚权益扣减。重复领取不得重复支付。平台和 Dev 的正常 MEME 收入如果持有在普通合格钱包中并自行开启分红，按同一规则计权，不给予额外倍率。
+Deduct the claim entitlement before the external transfer and revert the deduction if the transfer fails. Repeated claims must not pay twice. Platform and Dev recipients who hold MEME proceeds in eligible wallets can opt in to dividends and accrue weights under the same rules without a multiplier.
 
-一次性发行服务费与平台从发行 LP 实收收益中分得的 10% 分别展示。
+The one-time launch service fee and the 10% share of the platform’s revenue from the amounts actually received from launching LP are displayed separately.
 
-## 13 用户页面与操作流程
+## 13 User Pages and Workflows
 
-### 13.1 页面范围
+### 13.1 Pages
 
-| 页面 | 必需内容与操作 |
+| pages | Required information and operations |
 | --- | --- |
-| 项目列表 | MEME 身份、绑定资产、原生费率、创建时间、可验证价格与成交状态 |
-| 创建页 | stock 地址与精度校验、发行量三档单选、库存比例、初始定价与曲线预览、费率、D/B/V、服务费、最终确认 |
-| 项目详情 | 池列表、价格来源、初始配置、当前供给、各池 stock 与项目 MEME 成交量、美元成交额及估值覆盖状态、原币交易与有报价时的 USDT 买卖入口、发行 LP 实收收益及用途 |
-| 我的分红 | 资格状态、当前持仓计权、各 stock 的未来预算与已成熟奖励、claim |
-| 公开回购 | 每池预算、最大 10% 金额、冷却状态、报价可用性、执行按钮与历史 |
-| 复投记录 | 原仓位信息、待投两币预算、可执行性、累计实际投入和新增 L |
-| Dev 收益 | 按项目和币种展示已归属收益与领取 |
+| Project List | MEME identity, bound assets, base rates, creation date, verifiable prices, and transaction status. |
+| Create Page | Stock address and precision verification, three-level selection for launch, inventory ratio, initial pricing and curve preview, rates, D/B/V, service fees, final confirmation |
+| Project details | Pool list, source of prices, initial configuration, current supply, stock levels of each pool and project MEME trading volumes, USD transaction amounts and valuation coverage status, original currency trading and USDT buying/selling interfaces when prices are available, amounts actually received from LP launches, and purposes of the funds received |
+| My dividends | Qualification status, current holdings and their weights, future budgets for each stock, as well as available rewards and claims. |
+| Public buyback | Budget per pool, maximum amount of 10%, cooling status, availability of offers, execution button, and historical data. |
+| Compounding records | Original allocation information, budget for two cryptocurrencies to be invested in, feasibility, cumulative actual investment, and additional funds available for investment. |
+| Dev revenue | Display the claimed income and claims by project and currency |
 
-### 13.2 创建流程
+### 13.2 Creation Process
 
-用户填写 MEME 信息、选择发行量档位并输入 stock 地址。创建页逐个检查 stock 精度，遇到非 18 位或无法读取的地址时，在对应字段提示原因并阻止提交。用户选择库存比例后，前后端按第 5 节预览各池库存与初价。双池手动定价时，确认页并列展示 A 池起价、创建者填写的换算率及推导出的 B 池起价。
+The user enters the MEME information, selects a supply tier, and enters the stock addresses. The creation form checks each stock token's decimals. If a token does not have 18 decimals or its decimals cannot be read, show the reason on that field and block submission. Once the user selects the inventory weights, preview each pool's inventory and starting price under Section 5. For manual two-pool pricing, show Pool A's starting price, the creator-entered conversion rate, and the derived starting price for Pool B together on the confirmation page.
 
-随后选择共同费率与 D/B/V。界面固定显示平台 10%、LP 20%，实时检查三项总和 70%。分别预览“收 stock”和“收 MEME”两种资金去向。
+Next, select the shared fee rate and D/B/V. The interface displays the fixed 10% platform share and 20% LP share and verifies in real time that D/B/V totals 70%. Preview how proceeds are allocated for both stock and MEME receipts.
 
-提交前确认实际合约地址、数量、初始价、库存、区间摘要和不可变规则。页面单列 Dev 收款地址，提示创建成功后永久固定。前端读取目标 Factory 的实际费额，分别展示本次发行费与预计 gas，并将发行费作为交易的原生币 value。支付发行费无需 stock 授权。逐池展示预计入仓量、预计销毁粉尘及适用上限。
+Before submission, confirm the actual contract addresses, amounts, initial prices, inventories, range summaries, and immutable rules. Show the Dev recipient separately and explain that it becomes permanent on successful creation. Read the actual fee from the target Factory. Display the issuance fee and estimated gas separately, and use the issuance fee as the transaction's native value. Paying it requires no stock approval. Show the expected amount deposited, expected dust burn, and applicable cap for each pool.
 
-发行交易广播后，前端保存链 ID 和原交易哈希。查询回执超时或暂未查到回执时，页面显示“结果待确认”，刷新后继续跟踪原交易。待确认期间不提示换地址重发。
+After broadcasting the launch transaction, store its chain ID and original hash. If receipt lookup times out or returns no receipt yet, display “Pending confirmation” and continue tracking the original transaction after refresh. While it is pending, do not prompt the user to retry with a different address.
 
-回执确认成功后，展示该笔交易创建的 MEME 地址和交易链接，按实际池数列出各 stock 地址、PoolId 和对应的 LP 仓位标识。回执确认失败后展示原因。已广播交易只有确认因目标池已初始化而回滚时，才进入第 6.1 节的换地址重试流程。
+After a successful receipt confirms, show the newly created MEME address, transaction link, and each actual pool's stock address, PoolId, and LP position identifier. If the confirmed receipt indicates failure, show the reason. Retry with a new address under Section 6.1 only after confirming that the broadcast transaction reverted because a target pool was already initialized.
 
-### 13.3 分红流程
+### 13.3 Dividend Distribution Process
 
-未开启资格时，显示开启操作及生效时间。开启后展示当前周期权重和关闭入口，关闭后可重新开启。页面继续展示此前累计的权重及已成熟可领取金额，当前周期的预计奖励单独展示。
+When the qualification is not enabled, the activation process and effective time are displayed. After activation, the current cycle's weight and the disablement option are shown. If disabled, it can be re-enabled later. The page also displays the cumulative weight accumulated so far, as well as the amount that can be claimed once it becomes available. The estimated rewards for the current cycle are displayed separately.
 
-领取时选择 stock 和已结束周期，预计到账量仅包含尚未领取的应付项。页面展示预计 gas，成功后报告本笔实际支付金额。回购按钮不出现在 claim 的必经步骤中。
+When claiming, you can select the “stock” option as well as those cycles that have already ended. The expected amount received will only include those items that have not yet been claimed. The page will display the estimated amount of gas required. After successful payment, please report the actual amount paid. The “buyback” button is not included in the process of claiming these items.
 
-### 13.4 回购流程
+### 13.4 Buyback Flow
 
-任何访客均能查询；连接钱包后可以提交符合条件的回购。页面根据本池当前账本计算最大 10%，展示下一次最早成功时点、最小门槛、许可输入量、最低销毁产出、有效期和预计 gas。
+Anyone can view the buyback details. A connected wallet can submit an eligible buyback. Compute the current 10% maximum from the pool ledger and show the earliest next execution time, minimum threshold, signed input, minimum burn output, validity window, and estimated gas.
 
-冷却未到或小额时展示原因，不诱导用户发送必然无效的交易。执行成功显示实际 stock 消耗、MEME burn 数量和新的冷却时间。页面不要求用户持币或先 claim。
+Show why a buyback is unavailable during the cooldown or below the minimum amount. Do not prompt users to send a transaction that cannot succeed. After success, show the stock actually spent, the MEME burned, and the new cooldown. The workflow requires neither token ownership nor a prior claim.
 
-### 13.5 展示与文案要求
+### 13.5 Display and Copy Requirements
 
-| 可以准确展示 | 不应展示成 |
+| It can display the information accurately. | It shouldn’t be displayed in that way. |
 | --- | --- |
-| 发行 LP 实收收益（交易手续费及分得的池捐赠） | 全部 MEME 交易的强制税收 |
-| 初始 FDV 及价格来源 | 已筹集或已存入等额资金 |
-| 待复投余额与已投入本金分别显示 | 所有 20% 已经自动增加 LP |
-| 固定分配规则下的实际 stock 奖励 | 保证收益率或每日固定分红 |
-| 回购最早可执行时间 | 保证每 6 小时自动成交 |
-| 合约兼容及官网实际发现状态 | 任意新 token 立即可被官网路由发现 |
-| 绑定资产的地址与来源 | Cook 对任意同名股票代币的身份背书 |
+| Launch of LP and amounts actually received (transaction fees and contributions from the pool) | The mandatory taxes applicable to all MEME transactions |
+| Initial FDV and price sources | The required amount of funds has been raised or deposited. |
+| The remaining amount for compounding and the principal amount already invested should be displayed separately. | All 20% have been automatically credited as LP. |
+| Actual stock rewards under the fixed allocation rules | Guaranteed yield or fixed daily dividends |
+| The earliest time when buyback can be carried out | Ensures automatic transactions every 6 hours. |
+| Contract compatibility and actual status found on the official website | Any new token can be detected by the official website immediately |
+| Address and source of the assets to be bound | Cook affirms the identity of stock tokens with the same name |
 
-当两池按参考价折算的价格不一致时分别展示市场信息，不能不注明来源地拼成一个确定市价。当前 FDV 使用当前 totalSupply 与选定价格来源；初始 FDV 保留原始发行参数，两者不要混淆。
+If both pools imply different prices after conversion using reference quotes, show their market data separately and identify price sources. Current FDV uses current totalSupply and the selected price source. Initial FDV retains the original launch parameters.
 
-通过 Factory 直接创建、缺少对应链外预览记录的项目照常展示。详情页按池读取链上初始化时的实际原币起价，估值来源标为“未提供”。若展示两池初价之比，标为“由链上初价折算”，不将其标为创建者填写的换算率。
+Include projects created directly through the Factory even when there is no corresponding off-chain preview. Read each pool's actual on-chain initialization price in its quote currency and mark the valuation source as “Not provided.” If displaying the ratio between the two initial prices, label it “Derived from on-chain initial prices.” The creator did not supply that ratio.
 
-## 14 后端服务与数据接口
+## 14 Backend Services and Data Interfaces
 
-### 14.1 服务职责
+### 14.1 Service Responsibilities
 
-后端提供价格参考、发行预览、链上数据索引、分红查询、回购与复投报价以及维护状态。用户资产和最终权益以链上规则为准，后端不能通过数据库修改分红金额或支取 LP 本金。
+The backend provides price references, launch previews, on-chain data indexing, dividend inquiries, buyback and compounding quotes, as well as maintenance status information. User assets and final rights are determined by on-chain rules. The backend cannot modify dividend amounts or withdraw LP capital through the database.
 
-前后端将发行成功时的简介、头像和社交链接作为该项目固定的展示资料。前端仅提供创建时的填写入口，后端拒绝对已发行项目补填或改写这些字段，创建者、Dev 与平台管理员适用同一规则。这项功能由前后端仓库交付。
+The frontend and backend treat the description, avatar, and social links of a successful launch as fixed display data for that project. The frontend only accepts them during creation. The backend disallows adding or rewriting them after launch, including for creators, Dev recipients, and platform administrators. The frontend and backend repositories deliver this feature.
 
-成交量仅按官方 PoolManager 的 Swap 事件统计，并按发行池的 PoolId 过滤，覆盖 Cook 前端及直接在 Uniswap 发生的交易。池捐赠和 harvest 均不计入成交量。[U17]
+The trading volume is only calculated based on the Swap events reported by the official PoolManager. It is filtered by the PoolId of the launch pool. This includes transactions that occur directly on Uniswap as well as those that occur through the Cook frontend. Pool donations and harvests are not included in the trading volume calculation. [U17]
 
-同一统计期间内，各池以本池 stock 为单位，累加每笔 Swap 的 stock 侧成交数量绝对值。项目成交量以该项目的 MEME 为单位，累加其各发行池每笔 Swap 的 MEME 侧成交数量绝对值。买入、卖出均计入，每笔 Swap 在各自指标中只计一次。
+For the same reporting period, compute per-pool volume in that pool's stock units by summing the absolute stock-side amount of each Swap. Compute project volume in its MEME units by summing the absolute MEME-side amount of each Swap across its launch pools. Include buys and sells. Count each Swap once per applicable metric.
 
-美元成交额按每笔 stock 成交数量绝对值乘以该 stock 在成交时点的可靠美元参考价，再汇总到统计期间。行情覆盖全部成交时可展示美元总成交额；仅覆盖部分成交时，原币成交量照常展示，美元小计标为“已估值成交额”。全部缺价时显示美元成交额暂不可用。
+For each Swap, multiply the absolute stock amount by a reliable USD reference price for that stock at the time of the trade, then sum across the reporting period. With complete coverage, show total USD volume. With partial coverage, keep showing volume in native token units and label the USD subtotal “Valued trade volume.” With no price coverage, show USD volume as unavailable.
 
-### 14.2 必需接口语义
+### 14.2 Required Interface Semantics
 
-| 能力 | 输入与输出要求 |
+| Ability | Requirements for Input and Output |
 | --- | --- |
-| 资产信息 | 按 chainId 和地址返回 decimals、标识、参考价、来源、时间及兼容提示 |
-| 创建预览 | 校验发行量档位、stock 精度、权重、费率与 D/B/V。按共同参考 FDV 或手动定价输入，逐池返回分配库存、预计实际入仓量、粉尘、目标与对齐后起价、区间及 L。确认页曲线使用同一次预览的上述结果。接口同时返回费用，校验失败时指出字段及原因 |
-| 创建交易构造 | 返回目标 Factory、结构化参数、按该 Factory 发行费设置的原生币 value、gas 估算及模拟结果 |
-| 项目与池查询 | 返回不可变配置、PoolKey、仓位、链上实际初价、供应量、交易状态和数据区块。链外估值来源可标为“未提供”。按第 14.1 节返回各池 stock 成交量、项目 MEME 成交量、美元成交额及其行情覆盖状态 |
-| 账本查询 | 返回按池币种拆分的收入、用途余额、实际领取或投入历史 |
-| 奖励查询 | 返回资格、周期、权重、预算、已领与可领，不把预估当作已成熟 |
-| 回购预览 | 返回 Bp、10% 上限、冷却、小额门槛、是否可执行及原因 |
-| 回购许可 | 返回结构化签名内容、deadline、nonce、policyVersion；不返回任意可执行目标 |
-| 复投预览与许可 | 返回原仓位、两币预算、预计投入、最低新增 L 和保护条件，签发的许可绑定当前 policyVersion |
-| 交易报价 | 返回标准 Uniswap 路径、最低输出、总费用与授权提示 |
+| Asset information | Return the following information based on chainId and address: decimal value, identifier, reference price, source, time, and compatibility hints. |
+| Create a preview. | Verify the launch volume, stock accuracy, weights, rates, and D/B/V. Input values based on the common reference FDV or manual pricing. For each pool, return the allocated inventory, estimated actual deposited amount, dust level, target and aligned starting price, range, and L. Use the results from the preview on the confirmation page. The interface also returns the fees. If the verification fails, indicate the fields and reasons. |
+| Create transaction structure | Return to the target Factory, structured parameters, the native coin value set according to the Factory’s launch fees, gas estimates, and simulation results. |
+| Project and Pool Query | Return immutable configurations, PoolKey, positions, on-chain actual initial prices, supply volume, transaction status, and data blocks. The source of off-chain estimates can be marked as "not provided". According to Section 14.1, return the trading volume of each pool, the trading volume of project MEME, the USD transaction volume, and the market coverage status. |
+| Account book query | Returned income, balance by pool currency, actual claims or contributions history |
+| Reward Inquiry | Returns information on qualifications, cycles, weights, budgets, as well as amounts received and remaining to be received. Estimated values are not considered to be finalized yet. |
+| Buyback preview | Returning values for Bp, 10% upper limit, cooldown, minimum threshold, availability, and reasons for availability. |
+| Buyback permit | Returns the structured signature content, deadline, nonce, and policyVersion. No executable targets are returned. |
+| Compounding Preview and Permit | Return the original position, two-currency budget, estimated investment, minimum additional L, and protection conditions. The issued permit is bound to the current policyVersion. |
+| Transaction quotes | Returns the standard Uniswap path, minimum output, total costs, and authorization details. |
 
-接口路径名称可在技术设计时确定，上述业务语义不可省略。
+The name of the interface path can be determined during the technical design process. The aforementioned business semantics must not be omitted.
 
-### 14.3 价格与许可服务
+### 14.3 Pricing and Permit Services
 
-初始 stock 价格参考与回购执行价格分开处理。前者用于价值换算；后者必须模拟具体 stock–MEME 池、具体金额的真实交换结果。
+Keep initial stock reference prices separate from buyback execution prices. Use the former for valuation conversions. For the latter, simulate the actual swap for the exact stock–MEME pool and input amount.
 
-许可使用确定区块、有限有效期和严格类型编码，并绑定目标池与资金用途。回购按第 11 节校验 6 小时冷却和 10% 支出上限。复投按第 10.4 节校验两币最大投入、最低新增 L 和允许价格范围。报价服务可以因数据不足拒绝签名，但不由此阻止用户创建兼容 stock 的市场。
+Use a fixed block, limited validity, and strict typed encoding for permits. Bind each permit to the target pool and use of funds. For buybacks, verify the six-hour cooldown and 10% spending cap under Section 11. For compounding, verify input caps for both currencies, minimum added L, and the allowed price range under Section 10.4. The quote service may decline to sign if it lacks data. Users can still create markets with compatible stock tokens.
 
-部署时指定一个受限的报价管理地址，可使用多签钱包。仅该地址可在链上执行换钥，或在保留当前签名者的情况下独立撤销已发许可。换钥与独立撤销都在同一笔操作中递增 `policyVersion` 并记录事件。回购和复投仅接受当前签名者签发的当前版本许可。版本变更立即使全部未执行的旧版许可失效，即使尚未到 deadline 或 nonce 尚未使用。历史版本不得复用，以后换回同一签名地址也不能恢复旧许可。仅签发服务离线时，链上版本保持原值。
+Specify a restricted quote manager at deployment, optionally a multisig. Only this address can rotate the signer on-chain or independently revoke permits while keeping the current signer. Either operation increments `policyVersion` and emits an event in the same transaction. Buybacks and compounding accept only permits from the current signer and current version. A version change immediately invalidates all unexecuted old permits, including those with unexpired deadlines and unused nonces. Never reuse historical versions. Rotating back to an old signer does not restore old permits. An offline signing service alone does not change the on-chain version.
 
-签名密钥不存放在前端、公开仓库或普通日志中。换钥权限仅用于报价授权，不控制已发行 MEME 的经济配置、用户 claim 或 LP 本金。
+Keep signing keys out of the frontend, public repositories, and routine logs. Signer rotation governs quote authorization only. It cannot change launched MEME economics, user claims, or LP principal custody.
 
-### 14.4 索引与运行
+### 14.4 Indexing and Operations
 
-事件索引按 chainId、blockHash、txHash、logIndex 去重，处理重组、回补和重启。数据库缓存与链上视图不一致时标记滞后并重新核对，不生成错误可领金额或重复维护动作。
+Deduplicate indexed events using chainId, blockHash, txHash, and logIndex. Handle reorgs, backfills, and restarts. If the database cache disagrees with on-chain state, mark it stale and reverify. Avoid reporting incorrect claimable amounts or repeating maintenance actions.
 
-部署可启用共用维护任务，定期 harvest、整理空周期或提交满足条件的复投与回购。批量 harvest 失败后，维护端按第 8.5 节拆为单池重试。维护任务与普通公开调用者遵守同一约束，没有特殊支出权限。
+Deployments can enable a shared keeper job to harvest fees periodically, roll over empty epochs, or submit eligible compounding and buyback transactions. After a failed batch harvest, retry pools individually under Section 8.5. Keeper jobs follow the same constraints as any public caller and have no special spending authority.
 
-部署遵循项目习惯：Docker、config.yaml 管理普通配置、.env 或密钥管理服务保存敏感项、充分结构化日志、UTC 服务时间。Makefile 的 up、down、delete 行为需要明确，生产 delete 不得无提示清空数据。
+Follow project conventions. Use Docker, keep ordinary settings in config.yaml, and store secrets in .env or a secret manager. Produce structured logs and use UTC for service timestamps. Define Makefile up, down, and delete semantics explicitly. Production delete must never silently erase data.
 
-## 15 合约职责与权限边界
+## 15 Contract Responsibilities and Permissions
 
-### 15.1 逻辑组件
+### 15.1 Logical Components
 
-以下为职责划分，不要求每一行都部署为独立合约。共享逻辑可以在合约或库中合并，最终数量以代码大小、审计边界和 gas 结果决定。
+The responsibilities are divided as follows. It’s not necessary for each row to represent a separate contract. Shared logic can be merged into one contract or library. The final number of contracts will depend on factors such as code size, audit requirements, and gas consumption.
 
-| 组件 | 范围 | 核心职责 |
+| Components | Range | Core responsibilities |
 | --- | --- | --- |
-| MemeToken | 每 MEME 一个 | 一次 mint、正常 ERC-20、真实 burn、持仓时间记账 |
-| Factory | 全平台共享 | 参数校验、原子创建、发行注册和初始化配置 |
-| LP 托管与费用控制器 | 全平台共享 | 永久持仓、零 L 收费、按池分账、原仓位自然复投 |
-| 奖励模块 | 全平台共享 | 资格、周期预算、历史权重、stock claim |
-| 回购执行模块 | 全平台共享 | 验证报价、6 小时、10%、单交易单池、交换并销毁 |
-| 官方 Uniswap 合约 | 复用 | PoolManager、PositionManager、Universal Router、Permit2 |
+| MemeToken | One MEME per item | Once minted, it follows the standard ERC-20 protocol. The burn process is also standard, and the holding time is recorded properly. |
+| Factory | Shared across all platforms | Parameter verification, atomic creation, launch registration, and initialization configuration |
+| LP Hosting and Cost Controller | Shared across all platforms | Permanent holding, zero L fees, revenue allocation based on pools, compounding of original positions |
+| Reward module | Shared across all platforms | Qualifications, cycle budget, historical weights, stock claims |
+| Buyback Execution Module | Shared across all platforms | Verify the quote, 6 hours, 10%, single transaction pool, exchange and burn |
+| Official Uniswap contract | Reuse | PoolManager、PositionManager、Universal Router、Permit2 |
 
-优先使用少量共享业务合约，避免每个池再部署一套 FeeVault、BuybackVault 和 RewardVault。拆分或合并都必须保持账本隔离和永久本金约束。
+It is recommended to prioritize the use of a small number of shared business contracts, thereby avoiding the need to deploy separate instances of FeeVault, BuybackVault, and RewardVault for each pool. Any splits or mergers must ensure that the ledgers remain isolated, and that the principal funds remain intact throughout the process.
 
-### 15.2 不可变的项目参数
+### 15.2 Immutable project parameters
 
-创建后固定 MEME 地址、初始供应量、绑定 stock、库存分配、PoolKey、发行区间、原生费率、D/B/V、发行仓位身份、Dev 收款地址和受益人规则。不能由后台或管理员重新选择资产、重新分库存或把用户奖励改成其他用途。
+After creation, the MEME address, initial supply, bound stock, inventory allocation, PoolKey, launch range, native rates, D/B/V, launch position identity, Dev payment address, and beneficiary rules are fixed. It is not possible for the backend or administrators to re-select assets, reallocate inventory, or use user rewards for other purposes.
 
-新产品版本可以服务后续新发行项目，不通过升级旧托管逻辑改变已锁定本金的约束。
+The new product version can serve subsequent new launches, without changing the constraints on locked principal through upgrading the old managed logic.
 
-### 15.3 最小管理权限
+### 15.3 Minimum Administrative Permissions
 
-公开调用不需要 keeper 白名单。链上报价管理地址仅可轮换报价签名者或递增版本撤销旧许可。平台运营可维护服务配置，发行时固定的项目展示资料按第 14.1 节保持只读。
+Public calls do not require a keeper white list. The on-chain bidding management address can only rotate the bid signers or increment the version to revoke old permits. Platform operations can maintain service configurations, and the project's fixed display information remains read-only as per Section 14.1.
 
-| 操作 | 允许者或约束 |
+| Operation/action | Permitters or Restraints |
 | --- | --- |
-| 创建兼容资产市场 | 任意用户，满足发行参数与服务费规则 |
-| 买卖 | 原生 Uniswap 交易者 |
-| harvest | 任意用户，资金只进入固定账本 |
-| 自然复投 | 任意用户提交有效签名许可，且只消费本池 LP 预算 |
-| 回购 | 任意用户提交有效许可并满足硬性限制 |
-| 开启或关闭个人分红资格 | 用户本人 |
-| claim 分红 | 权益人本人，接收规则固定 |
-| 领取发行费或平台交易收益 | 分别由 issuanceFeeRecipient、tradeFeeRecipient 通过对应入口领取 |
-| 转让发行费或平台交易收益收款角色 | 仅对应角色的当前收款人可转让该角色，新地址承接该角色的权限与收益，见第 12 节 |
-| 领取 Dev 收益 | 项目登记的 Dev 收款地址调用并收款 |
-| 换钥或独立撤销许可 | 仅部署时指定的报价管理地址，可为多签。换钥更新签名者，独立撤销保留签名者，两者均递增 policyVersion 并记录事件 |
-| 撤发行本金 修改已发经济规则 | 不存在合法入口 |
+| Creating a compatible asset market | Any user that meets the launch parameters and service fee rules |
+| buying and selling | Native Uniswap traders |
+| harvest | Any user can participate, and funds will only be deposited into the designated account. |
+| Natural compounding | Any user can submit a valid signature permit, and only the LP budget in this pool can be consumed. |
+| Buyback | Any user can submit a valid permit and meet the strict requirements. |
+| Enable or disable the ability to receive dividends. | The user himself/herself |
+| Claim dividends | The beneficiary himself/herself; the acceptance rules are fixed. |
+| Claim launch fees or platform transaction revenues | They will be claimed by issuanceFeeRecipient and tradeFeeRecipient through their respective interfaces. |
+| Role of transferring launch fees or platform transaction revenue collection | This role can be transferred only to the current payee associated with that role. The new address will assume the permissions and benefits associated with that role. See Section 12 for more details. |
+| Claim Dev benefits | The Dev payment address registered for the project has been called upon to receive payments. |
+| Replace the key or revoke the permit independently | It refers to the quotation management address specified during deployment. Multiple signatures are allowed. Changing the signer requires an incremental update to policyVersion, and both actions generate corresponding events. |
+| Liquidate the principal and modify the economic rules that have been implemented | There is no legal way to get in. |
 
-回购和复投许可失效只能让相应维护操作暂停，不得暂停普通 MEME 转账、Uniswap swap 或已有分红领取。报价者不能通过传入任意执行目标、替换资金模块或扩大授权突破预算。
+Permit expiration can pause only the associated buyback or compounding operation. Ordinary MEME transfers, Uniswap swaps, and matured dividend claims remain available. Quote signers cannot choose arbitrary execution targets, replace fund custody logic, or spend beyond the authorized budget.
 
-### 15.4 原生部署引用
+### 15.4 Official Deployment References
 
-实施时从官方部署清单选定 BSC 合约版本，固定 chainId、地址、代码哈希和依赖 commit，并在目标链核验。不能将其他网络的地址或旧版 Universal Router 命令表混用。[U18]
+During implementation, it is necessary to select the appropriate BSC contract version from the official deployment list. Additionally, ensure that the chainId, address, code hash, and dependencies are fixed, and verify these values in the target chain. It is not allowed to use addresses from other networks or older versions of the Universal Router command list.[U18]
 
-官方 Instant Launch 与 FeeSplitter 是结构参考，不是可原样用于本需求的 BSC 双 stock 成品。Cook 仍需实现兼容 stock 的绑定、三档发行量、双池、奖励与自定义账本，并单独验证。[U19]
+The official Instant Launch and FeeSplitter are structural references, not actual BSC dual-stock solutions that can be used directly in this requirement. Cook still needs to implement compatibility with bound stocks, three-tier issuance, dual pools, rewards, and custom ledgers, and verify these aspects separately. [U19]
 
-## 16 状态模型与链上事件
+## 16 State Model and On-Chain Events
 
-### 16.1 最小业务实体
+### 16.1 Required Entities
 
-| 实体 | 关键数据 |
+| Entity | Minimum fields |
 | --- | --- |
-| Launch | MEME、创建者、Dev 收款地址、初始供应、时间、绑定资产、权重、共同费率、D/B/V。前后端展示定价依据及可用的参考 FDV |
-| LaunchPool | PoolId、PoolKey、stock、tokenId、初始库存、初始价格、区间、初始与当前 L |
-| FeeLedger | poolId、币种、累计实收、各用途累计分配、待处理余额、舍入余额 |
-| RewardAccount | MEME、用户、资格、个人历史累计、各资产已领周期 |
-| RewardEpoch | MEME、奖励币、UTC epoch、预算、是否结束、是否空周期结转 |
-| BuybackState | poolId、stock 预算、createdAt、lastSuccess、nextNonce、成功累计支出与 burn |
-| QuotePermit | 类型、池、金额边界、价格保护、有效期、nonce、策略版本、签名 |
-| ExecutionRecord | 交易、区块、日志索引、动作、实际资产变化、状态与可解释原因 |
+| Launch | MEME, creator, Dev payment address, initial supply, time, bound assets, weight, common rates, D/B/V. The front-end displays the pricing basis and available reference FDVs. |
+| LaunchPool | PoolId, PoolKey, stock, tokenId, initial inventory, initial price, price range, initial value and current value of L |
+| FeeLedger | poolId, currency, amounts actually received, cumulative distributions for each purpose, rounding remainder, rounding remainder |
+| RewardAccount | MEME, users, qualifications, cumulative personal history, periods of received benefits for each asset |
+| RewardEpoch | MEME, reward tokens, UTC epoch, budget, whether the process has completed, whether it involves rolling over empty cycles. |
+| BuybackState | poolId, budget for stocks, createdAt, lastSuccess, nextNonce, total expenditures that have been successful, and burn amount. |
+| QuotePermit | Type, pool, amount boundaries, price protection, validity period, nonce, policy version, signature |
+| ExecutionRecord | Transactions, blocks, log indexes, actions, actual asset changes, status, and explanations for those changes. |
 
-### 16.2 状态说明
+### 16.2 Statuses
 
-创建成功后，项目无需毕业状态。发行仓位可以处于单边起点、有效区间内、库存接近耗尽或暂时失活等状态；它们描述可成交性，不触发迁移或解除锁定。
+Successful launch requires no graduation state. A launch position can be at its single-sided starting point, in range, close to inventory exhaustion, or temporarily inactive. These statuses describe trading availability and trigger neither migration nor unlocking.
 
-奖励周期至少区分待开始、进行中、已结束可领取、零权重待结转、已结转。周期开始后的预算不可回填，已领取去重状态按资产分别维护。
+Distinguish at least upcoming, active, ended and claimable, zero weight awaiting rollover, and rolled over epochs. Do not backfill a budget after the epoch starts. Track claim deduplication separately by asset.
 
-回购可执行性由预算、冷却、最小门槛、报价和市场条件共同计算，页面应区分冷却中、预算不足、无有效报价、可执行和执行失败。
+Compute buyback eligibility from the budget, cooldown, minimum threshold, quote, and market conditions. Distinguish cooldown, insufficient budget, no valid quote, executable, and execution failed in the UI.
 
-### 16.3 事件语义
+### 16.3 Event Semantics
 
-下表列出 V1 业务事件名称及其验收所需字段。
+The following table lists the names of V1 business events and the fields required for their acceptance.
 
-| 事件 | 关键内容 |
+| Events | Key content |
 | --- | --- |
-| LaunchCreated | MEME、创建者、供应量、绑定资产与不可变配置摘要 |
-| PoolRegistered | PoolId、PoolKey、stock、库存、原仓位 tokenId 与区间 |
-| CreationFeePaid | 每个成功发行的 MEME 记录一次，含 MEME 地址、支付人、原生币金额及发行费归属 |
-| FeesHarvested | 单池发行仓位本次按币种实际领取的收益，含分得的池捐赠 |
-| RevenueAllocated | poolId、币种、各用途新增分配与舍入余额 |
-| DividendEligibilityChanged | MEME、用户、生效时间与资格变化 |
-| RewardBudgetFunded | 来源池、MEME、stock、目标 epoch、实际预算增量 |
-| EmptyEpochRolled | 空周期、资产、金额、尚未开始的目标周期 |
-| DividendClaimed | 用户、MEME、stock、周期与实际支付 |
-| CompoundExecuted | 原仓位、两币实际投入、实际新增 L |
-| BuybackExecuted | poolId、stock 实际支出、本次 MEME burn、nonce、成功时间 |
-| BuybackSkipped | 池与可解释的无执行原因，不代表成功 |
-| MemeBurned | 每次实际 burn 对应一条销毁记录，含 MEME、来源类型、数量和最新 totalSupply。来源类型为“持有人”时记录销毁者，来源池留空；发行粉尘、收益分账和回购销毁记录对应来源池 |
-| RevenueClaimed | 权益人、币种、金额、来源归属 |
-| QuotePolicyChanged | 换钥或独立撤销，记录操作后生效的签名者和新 policyVersion |
+| LaunchCreated | MEME, Creator, Supply Quantity, Bound Assets, and Invariant Configurations Summary |
+| PoolRegistered | PoolId, PoolKey, stock, inventory, original position, tokenId, and range |
+| CreationFeePaid | Each successfully launched MEME is recorded once, including the MEME address, payer, amount of native currency, and the distribution fee allocation. |
+| FeesHarvested | The launch of a single pool will result in the claim of actual earnings based on the currency used. This includes the portion of the pool donation allocated to this launch. |
+| RevenueAllocated | poolId, currency, additional allocations for each purpose, and rounding remainder |
+| DividendEligibilityChanged | MEME, Users, Effective Dates, and Changes in Qualifications |
+| RewardBudgetFunded | Source pool, MEME, stock, target epoch, actual budget increment |
+| EmptyEpochRolled | Empty cycles, assets, amounts, and target cycles that have not yet begun. |
+| DividendClaimed | Users, MEMEs, stocks, cycles, and actual payments |
+| CompoundExecuted | Original inventory, actual investment in both currencies, and actual additional resources available |
+| BuybackExecuted | poolId, actual expenses, MEME burn amount, nonce, successful time |
+| BuybackSkipped | Having a pool of explainable tasks without any execution issues doesn’t mean success. |
+| MemeBurned | Each actual burn corresponds to a burn record, which includes MEME, source type, quantity, and the latest totalSupply. When the source type is “holder”, the burner is recorded; the source pool is left blank. Records related to issuance dust, revenue allocation, and buyback burns correspond to the source pool. |
+| RevenueClaimed | Beneficiaries, currency, amount, and source of funds |
+| QuotePolicyChanged | Replacing the key or performing an independent revocation. The signature and new policyVersion will take effect after this operation is completed. |
 
-链上失败交易没有保留事件；失败状态由模拟与回执生成。所有索引记录必须保留来源区块以处理重组。
+Reverted on-chain transactions retain no events. Derive failure status from simulation and receipts. Retain the source block for every indexed record so the indexer can handle reorgs.
 
-累计销毁量只汇总实际 burn 记录。BuybackExecuted 中的销毁数量用于解释对应回购，其对应的 MemeBurned 计入总量一次。同一交易内发生多次实际 burn 时逐条计数。按同一已确认区块核对，某 MEME 的累计销毁量应等于其一次 mint 量减去当前 totalSupply。
+The cumulative amount of burns is only summarized based on actual burn records. The number of burns recorded in BuybackExecuted is used to explain the corresponding buybacks, and the corresponding MemeBurned is counted once in the total. When multiple actual burns occur within the same transaction, they are counted individually. By comparing with the same confirmed block, the cumulative amount of a MEME should be equal to its initial minting amount minus the current totalSupply.
 
-## 17 异常处理与经济边界
+## 17 Handling of Exceptions and Economic Boundaries
 
-### 17.1 故障隔离
+### 17.1 Failure Isolation
 
-| 情况 | 产品行为 |
+| situation | Product behavior |
 | --- | --- |
-| 批量 harvest 中任一池失败 | 整批回滚。维护端拆为单池重试，成功池按重试实际入账的 UTC 日分账 |
-| 第二个池初始化或加仓失败 | 整个创建回滚，资金不留下半成品 |
-| 目标池已初始化 | 本次发行回滚，原创建钱包可保留发行参数，预览新的 MEME 地址后重试 |
-| 一个 stock 暂停转账 | 相关操作失败；其他池和另一奖励资产保留独立入口 |
-| 报价签发服务离线 | 停止签发新报价。已有回购或复投许可仍可提交，执行时须通过链上校验。独立 harvest、空周期结转、普通交易和已成熟 claim 继续可用 |
-| LP 两币预算不配对 | 原币留存，页面显示待复投 |
-| 发行仓位失活或端点容量不足 | 复投暂缓，不扩大区间、不撤本金 |
-| 无人触发维护 | 待处理资金继续在各自账本；不虚构已执行状态 |
-| 回购量太小 | 跳过，不刷新冷却、不消耗 nonce |
-| 回购交易失败 | 输入、输出、预算、nonce、时钟整体回滚 |
-| 已结束周期的合格持仓总权重为零 | 将该周期预算结转到尚未开始的完整周期 |
-| 索引落后或重组 | 标记数据区块与滞后，回补，不以缓存重复发权益 |
-| 路由无报价 | 显示路径暂不可用，保留原币交易入口 |
+| Any pool in the batch harvesting process failed. | Rollback for the entire batch. The maintenance end is split into individual pools for retry. The revenue allocation is calculated based on the UTC date of the actual retry attempt. |
+| Failed to initialize or add funds to the second pool. | The entire creation process is reversible. No unfinished products are left behind. |
+| The target pool has been initialized. | This launch will be rolled back. Wallets created previously can retain the launch parameters. Preview the new MEME address and try again. |
+| A stock is currently paused from being transferred. | Related operations failed. Other pools and other reward assets continue to have their own separate access points. |
+| Quotation issuance service operates offline. | Stop issuing new offers. Buybacks or compounding permits still can be submitted, but they must be verified on-chain during execution. Independent harvest, empty cycle transfers, regular transactions, and mature claims remain available. |
+| The LP budget consists of two components that do not match each other. | The original currency remains retained, and the page indicates that it will be compounded in the future. |
+| The launch is inactive, or there is insufficient capacity at the endpoints. | The compounding will be postponed. The range will not be expanded, and the principal will not be withdrawn. |
+| No maintenance actions have been triggered. | Pending funds remain in their respective accounts; no false claims of completion of tasks are made. |
+| The amount of shares repurchased is too small. | Skip this step. No cooldown, no consumption of nonce resources. |
+| The buyback transaction failed. | Input, output, budget, nonce, overall rollback of the clock. |
+| The total weight of eligible positions in completed periods is zero. | Transfer the budget for this cycle to the complete cycle that has not yet begun. |
+| Index is outdated or needs to be reorganized | Mark data blocks as delayed or obsolete, avoiding duplication of benefits that occurs through caching. |
+| No quotes available for this route. | The displayed path is currently unavailable. Please keep the original currency trading entrance. |
 
-### 17.2 双资产之间的经济关联
+### 17.2 Economic Links Between the Two Assets
 
-两个池共享同一个 MEME，因此不是经济风险隔离的资产仓。如果 B 可以被恶意增发或失去市场价值，有人可能用 B 换取 MEME，再卖入 A 池换走其中已经积累的 A。
+The two pools share the same MEME token. Therefore, they cannot be considered assets that offer economic risk isolation. If B token becomes subject to malicious issuance or loses its market value, someone might use B to exchange for MEME tokens. Then, they could sell those MEME tokens back into Pool A, thereby obtaining the A tokens that have already been accumulated there.
 
-独立记账可以防止合约挪用另一池的奖励或预算，不能阻止正常交易路径产生的跨池价格影响。80/20 库存也不等于把另一市场的损失限制在 20%。创建者选择绑定资产，就是确定这个 MEME 接受的报价资产风险。
+Independent accounting can prevent contracts from misusing rewards or budgets from other pools. However, it cannot completely eliminate the impact of cross-pool price fluctuations caused by normal trading activities. The 80/20 inventory ratio doesn’t mean that losses in one market can be limited to 20% of the total inventory. By choosing assets to bind with, the creator determines the risk level that this MEME is willing to take.
 
-### 17.3 收益来源的边界
+### 17.3 Sources and Limits of Proceeds
 
-外部 LP 的收入由 Uniswap 原生规则决定，Cook 不能从中抽取平台或持有人分成。第三方可以创建其他费率或其他报价资产的池；这些市场不被强制收 Cook 费用。官方发行仓位获得的交易量越少，可分配收入就可能越少。
+The revenue from external LP positions is determined by Uniswap’s native rules. Cook cannot extract any share of the platform or holder profits from this revenue. Third parties can create pools with different fees or other assets; these markets are not required to charge Cook any fees. The fewer transactions that occur through the official launch positions, the less revenue can be allocated to them.
 
-持有人奖励来自发行 LP 已分账的 stock 实收收益。回购、销毁和永久锁 LP 都不构成价格上涨保证。创建者没有免费预留，也不意味着其控制的任意 stock 一定具有可靠价值。
+Holder rewards come from the stock proceeds actually received by the launch LP and allocated to dividends. Buybacks, burns, and permanent LP custody do not guarantee price appreciation. A zero creator reserve does not establish a reliable value for any stock the creator controls.
 
-### 17.4 价格保护的边界
+### 17.4 Limits of Price Protection
 
-6 小时与 10% 限制控制频率和单次暴露，不能证明成交价格公平。后台签名也不会把薄流动性或已被操纵的价格变成可信价格。报价必须依据真实输入量模拟，拒绝异常条件；不能靠即时 spot 或调用者任意 minOut 保护公共资金。
+The six-hour cooldown and 10% cap constrain frequency and per-trade exposure. They provide no evidence that the execution price is fair. A backend signature cannot make a price from a thin or manipulated market trustworthy. Simulate the actual input amount and reject abnormal conditions. Current spot or an arbitrary caller-supplied minOut cannot protect public funds.
 
-签名者被攻破可能损害其可授权用途预算，所以硬性限额、固定目标和用途隔离必须在链上独立执行。该密钥不能取得发行本金、分红或 Dev 资金。
+A compromised signer can put budgets it can authorize at risk. Enforce hard caps, fixed execution targets, and separation of funds independently on-chain. The signing key cannot access launch principal, dividends, or Dev funds.
 
-## 18 非功能需求与运行指标
+## 18 Non-functional Requirements and Performance Metrics
 
-### 18.1 Gas 与可扩展性
+### 18.1 Gas and Scalability
 
-普通 swap 不触发 harvest、分红支付、复投或回购。MEME 时间记账不得遍历持有人。claim 使用显式、有限长度周期集合；复投与回购按单池执行。
+Ordinary swaps never trigger harvesting, dividend payments, compounding, or buybacks. MEME time accounting must not iterate over holders. Claims accept an explicit bounded set of epochs. Compounding and buybacks operate on one pool at a time.
 
-批量 harvest 必须逐池计量到账，批次上限按 P09 实测确定，整批遵循第 8.5 节的原子结算规则。长期未领取或超过 256 周期的账户仍可分批处理，不能因为数组无限循环而永久无法操作。
+Measure actual proceeds per pool in batch harvests. Determine the batch cap by measuring P09 and apply the atomic settlement rules in Section 8.5. Accounts with unclaimed rewards more than 256 epochs old must still be able to claim in batches. Unbounded array iteration must never make claims permanently inaccessible.
 
-任何 gas 目标须在 BSC 目标部署上测量，覆盖首次与后续交易、不同地址排序、外部 LP、跨 tick、双奖励领取和历史长度。文档不预先承诺未经测量的 gas 数值。
+Any gas target must be measured on the BSC target deployment, covering initial and subsequent transactions, different address sorting, external LP, cross-tick, dual reward claims, and historical duration. The document does not pre-commit to the values of gas that have not been measured.
 
-### 18.2 可靠性与账务
+### 18.2 Reliability and Accounting
 
-链上保持“实际托管余额覆盖全部已记账负债”。后台能够逐池核对累计费用、各用途分配、实际支付、LP 投入及 burn，发现账面差额时停止相应报价并告警，不修改用户权益掩盖差额。
+Maintain the on-chain invariant that actual custody balances cover all recorded liabilities. The backend reconciles cumulative fees, allocations by purpose, actual payments, LP inputs, and burns per pool. On any discrepancy, pause the relevant quotes and alert operators. Do not alter user entitlements to hide a discrepancy.
 
-成功回购与成功复投均使用实际资产变化记录，不以交易请求值代替结果。库存粉尘、费用舍入、奖励未领取、未归属转入必须分开。
+Both successful buybacks and successful compounding use the actual asset changes to record results, without using transaction request values to replace the results. Inventory dust, fee rounding, unclaimed rewards, and unassigned transfers must be separated.
 
-### 18.3 可观察性
+### 18.3 Observability
 
-| 指标 | 用途 |
+| indicators | Uses |
 | --- | --- |
-| 创建成功率与失败原因 | 识别参数、预初始化和资产兼容问题 |
-| 各池 stock 成交量、项目 MEME 成交量及美元估值覆盖情况 | 核对原币成交与按成交时点折算的美元金额 |
-| 自有 LP 实收与各用途累计分配 | 核对收入分配 |
-| stock 与 MEME 待复投余额及最长等待时间 | 识别配比不足和区间失活 |
-| 每池回购预算、成功间隔、失败与跳过原因 | 核对 6 小时和 10% 执行规则 |
-| 累计销毁量及分项 | 按发行粉尘、收益分账、回购和持有人主动销毁分项核对，各项之和等于累计销毁量 |
-| 奖励周期预算、已领、未领、空周期结转 | 核对持有人权益 |
-| 报价延迟、拒绝率、签名有效期 | 观察保护策略和可用性 |
-| 索引区块高度、重组与对账差异 | 保障展示正确性 |
+| Creation success rate and reasons for failure | Identifying parameters, performing preliminary initialization, and handling compatibility issues with assets. |
+| The trading volume of each pool, the trading volume of MEME items, and the coverage rate of dollar-valued assets | Verify that the transaction is in original currency, and compare it with the US dollars converted at the transaction time. |
+| Amounts actually received for self-owned LP and cumulative distribution for various purposes | Verifying income distribution |
+| Remaining balance and maximum waiting time for compounding of stocks and MEME | Identify insufficient ratios and regions where activity is insufficient. |
+| Per pool, the budget for buybacks, the success rate, as well as reasons for failures and skipped attempts. | Check the 6-hour deadline and 10% execution criteria. |
+| Cumulative burn and sub-items | Check the items of launch dust, revenue allocation, buyback, and active burns by holders separately. The sum of all these items should equal the cumulative number of burns. |
+| Reward cycle budget, received/received not yet, empty cycles, carryover information | Verifying the rights and interests of the holder |
+| Quotation delay, rejection rate, signature validity period | Observe protection policies and availability levels |
+| Index block height, reorganization, and reconciliation differences | Ensuring the correctness of displayed information |
 
-## 19 验收清单
+## 19 Acceptance Checklist
 
-以下为后续开发必须满足的验收标准，当前文档不表示这些场景已经运行或通过。金额测试以原始整数单位为准，stock 按每枚 `10^18` 个原始单位核对。
+The following are the acceptance criteria that must be met during subsequent development. The current document does not indicate that these scenarios have been implemented or passed. The amount testing is based on the original integer units, and the stock is counted based on each `10^18` original unit.
 
-### 19.1 发行与交易
+### 19.1 Launch and Trading
 
-| 编号 | 场景 | 通过标准 |
+| Number | scene | Through standards |
 | --- | --- | --- |
-| AC01 | 三档发行量分别单池发行 | 三档逐一读取到 `decimals() == 18`，核对一次 mint 量为 `S × 10^18` 个最小单位。唯一永久发行仓位的初始入仓量加烧毁粉尘等于该档 mint 量。成功页只列该池的 stock 地址、PoolId 和 LP 仓位标识 |
-| AC02 | 双池 70/30 与 90/10 | 两池原子创建，库存合计不超供应，FDV 分母仍为全部 S。成功页分别列出 A、B 两池，各池的 stock 地址、PoolId 和 LP 仓位标识与链上记录一致 |
-| AC03 | 初始粉尘边界与发行回滚 | 其他发行条件均满足时，正常取整余量等于上限可发行，超过上限 1 个 MEME 最小单位即回滚。分别测试单池超限、双池中仅 A 或仅 B 超限、余量在限额内但与正常取整结果不符。任一池校验、初始化或加仓失败，本次建池、mint、入仓、销毁及服务费均回滚 |
-| AC04 | 两种地址排序下的建池与首买 | 分别令 MEME 为 token0、token1，满足其余发行条件时直接传入各池合法初价建池，无需 stock 换算率。核对发行仓位 L > 0、初始仅投入 MEME、stock 为零，再用足以产生非零输出的小额 stock 完成首笔买入，买方实际收到 MEME。覆盖 MEME 为 token1 且初价位于区间上边界、当前 tick 活跃 L 为零的起点。预览须展示对齐后实际初价，偏差在模板限值内 |
-| AC05 | 绑定 stock 精度 | 满足其余条件的非推荐 18 位 ERC-20 可创建。A 或 B 为 6 位、8 位或精度读取失败（含无效返回值）时，预览指出具体资产，直接调用 Factory 也整笔回滚 |
-| AC06 | 同 symbol 不同地址 | 行情、池、余额、预算不混淆 |
-| AC07 | 目标池已初始化后的发行重试 | 首次发行回滚且发行费入账增量为零。同一钱包保留名称、符号、发行量、配对资产、目标起价、权重、费率、分账及 Dev 收款地址，预览到不同的 MEME 地址。以新地址提交且其他条件满足时，实际创建地址与新预览一致，只结算一次成功发行费 |
-| AC08 | 三种费率 | 1%、2%、3% 均可创建，同 MEME 两池一致且不可改 |
-| AC09 | 参数非法 | 档外发行量（如 1 亿枚）在预览和链上创建时均被拒绝。重复 stock、权重超额、无效区间、D+B+V 非 70% 也被拒绝 |
-| AC10 | 外部 LP | 可以正常加仓、领取自身费用、撤出自身本金 |
-| AC11 | 永久锁定 | 所有入口均不能减发行 L、转 NFT、任意授权或通过升级取本金 |
-| AC12 | V3 到 V4 多跳 | 官方 Router 一笔完成 USDT→stock→MEME，中间币无需进入用户钱包 |
-| AC13 | V4 到 V4 多跳 | 同样一笔完成，最终 minOut 生效，残留资产正确处理 |
-| AC14 | 多跳任一关键步骤失败 | 整笔 swap 回滚，不意外只完成第一跳 |
-| AC15 | 首次授权 | 前端正确区分 USDT approval 与一笔多跳 swap |
-| AC16 | 官网发现 | 记录目标资产、金额、时间与实际报价结果，不将兼容性冒充即时收录 |
+| AC01 | The three launch versions are distributed in separate pools. | The third batch reads `decimals() == 18` one by one, and the mint quantity is checked to be `S × 10^18` minimum units. The initial deposited into the position for the unique permanent launch position equals the mint quantity of that batch. The success page only lists the stock address, PoolId, and LP position identifier of this pool. |
+| AC02 | Dual-tank configuration: 70/30 or 90/10 | Two pools of atoms were created, with the total inventory not exceeding the supply. The denominator of FDV remains to be all S. The success page lists the stock addresses, PoolId, and LP position identifiers for Pools A and B, which are consistent with the records on-chain. |
+| AC03 | Initial dust boundary and launch rollback | When all other launch conditions are met, the normal rounding of the remaining amount equals the upper limit of the available tokens. If the amount exceeds the upper limit by 1 MEME unit, the transaction will be rolled back. Tests were conducted to check for situations where the amount exceeds the limit in a single pool, only in pool A or B in a dual pool, or the remaining amount is within the limit but does not match the normal rounding result. If any of the pool verification, initialization, or deposit operations fail, the entire pool creation, minting, depositing, burning, and service fees will be rolled back. |
+| AC04 | Building pools and initial buying under two different address sorting methods | Set MEME to token0 and token1 respectively. When all other launch conditions are met, directly allocate tokens to each pool without the need for a stock conversion rate. Verify that the launch position L is greater than 0, that only MEME is initially invested, and that the stock amount is zero. Then, use a small amount of stock that can generate a non-zero output to complete the first purchase. The buyer will actually receive MEME in return. The coverage of MEME is token1, and the initial price should be above the upper boundary of the range. The current tick active L should be zero. The preview should show the actual initial price after alignment, with any deviations within the template limits. |
+| AC05 | Accuracy of stock binding | Other conditions are met. It’s possible to create 18 non-recommended ERC-20 tokens. If either A or B consists of 6 or 8 characters, or if the precision reading fails (resulting in invalid values), the preview will indicate the specific asset. Direct invocation of the Factory function will also trigger a full rollback of the transaction. |
+| AC06 | Same symbol, different addresses | Do not confuse market conditions, pools, balances, and budgets with each other. |
+| AC07 | Retry after a target pool is already initialized | The first launch reverts and accrues no issuance fee. The same wallet keeps the name, symbol, supply, paired assets, target starting price, weights, fee, allocations, and Dev recipient and previews a different MEME address. With the new address and all other checks passing, the actual deployed address matches the new preview and the successful launch fee is charged once. |
+| AC08 | Three types of rates | 1%, 2%, 3% values can be used for creation. These values are consistent with those used in the MEME pool and cannot be changed. |
+| AC09 | Invalid parameters | Preview and on-chain creation both reject supply outside the supported tiers, such as 100 million tokens. They also reject duplicate stock tokens, excessive weights, invalid ranges, or D+B+V other than 70%. |
+| AC10 | External LPs | It is possible to continuously add positions, claim one's own fees, and withdraw one's own principal. |
+| AC11 | Permanent custody | No entry point can decrease launch liquidity L, transfer the NFT, grant arbitrary allowances, or recover principal through an upgrade. |
+| AC12 | From V3 to V4 multi-hop connection | The official router can seamlessly convert USDT into stock and MEME. Users don’t need to access their wallets during this process. |
+| AC13 | V4 to V4 multi-hop connections | The same process was completed, and ultimately, minOut took effect. All remaining assets have been properly handled. |
+| AC14 | Failure in any of the key steps during the multi-hop process | The entire swap rollback process was completed successfully. No surprises here; it’s just the first step in the process. |
+| AC15 | First authorization | The front end can accurately distinguish between USDT approval and multi-hop swaps. |
+| AC16 | Found on the official website | Record the target assets, amounts, dates, and actual pricing results. Compatibility issues will not be automatically included in the records. |
 
-### 19.2 费用与复投
+### 19.2 Fees and Compounding
 
-| 编号 | 场景 | 通过标准 |
+| Number | scene | Through standards |
 | --- | --- | --- |
-| AC17 | 收到 stock | 平台 10%、LP 20%、其余 D/B/V，逐池逐币按第 8.4 节等式核对。分别收到 9 个和 1 个最小单位的示例中，第二次分出 5 个，动用本池同币种的历史舍入余额 4 个 |
-| AC18 | 收到 MEME | 平台 10%、LP 20%、Dev V。同笔 harvest 中 totalSupply 按本次新增归属 D+B 的数量减少，MEME 分账不产生 stock 负债。burn 失败时收费、分账及供给变化一起回滚 |
-| AC19 | 同币种跨池、跨项目承担不同角色 | DOG 绑定 CAT 时，DOG 池实收 CAT 按 stock 分账，分红和回购预算以 CAT 入账；实收 DOG 时才按该项目的 D+B 销毁 DOG。CAT 自身发行池独立按其登记角色分账，各池均只消费本池对应用途余额 |
-| AC20 | 外部 LP 加入 | 只分配自有仓位实收，不按全池成交额估算并超额记账 |
-| AC21 | 重复 harvest | 无新增费用时不重复分账 |
-| AC22 | 相同累计实收的分账 | 固定同一池、同一币种和分账比例。多次 harvest 与一次 harvest 的累计实收 F 相同时，各用途累计已分配额和剩余舍入余额一致。原生实收有差异时，各自按实收对账。跨日分红按 AC29 验收 |
-| AC23 | 池捐赠与直接向金库转币 | 通过 V4 池捐赠 stock 或 MEME 后，按发行仓位 harvest 实收份额分别执行 AC17 或 AC18。池捐赠本身产生的成交量为零。直接向金库转币只记为未归属转入，各池可分配收入不变 |
-| AC24 | 本次 harvest 后才够复投 | 原 stock LP 预算为零、MEME 侧充足时，若本次 harvest 分得的 stock 使两币预算达到增仓门槛，且满足许可条件，可同笔完成增仓。实际支出受分账后本池 LP 预算与许可上限约束 |
-| AC25 | 复投成功 | 原 NFT 和区间不变，L 只增加，两币实际支出不超本池 LP 预算；未使用余额保留，不作为发行粉尘销毁 |
-| AC26 | harvest 后金额不足或实际加仓失败 | 金额不足时保留各用途分账、当日分红归属和相应的 MEME 销毁，LP 余额留在本池，原仓位 L 不变。金额达标但实际加仓失败时，整笔回滚，核对仓位 L、各用途账本、两币余额及 MEME 总供应量均恢复到调用前 |
-| AC27 | 区间失活或容量不足 | 复投暂缓，独立 harvest 和已成熟 claim 不被阻塞 |
-| AC28 | 回购后立即复投与复投保护 | 回购成功后，本池两币 LP 预算和复投条件满足即可凭有效签名许可复投，即使本次从 LP 预算投入的 stock 超过当前回购预算的 10%。复投成功后上次成功回购时间保持原值。缺少签名、签名无效或放宽许可保护边界时均须拒绝 |
+| AC17 | Received stocks | Rounding remainder: 10% for the platform, 20% for LP, and the remaining for D/B/V. Each pool and each currency should be checked according to the equations in Section 8.4. In the example where 9 units and 1 unit were received respectively, 5 units were distributed for the second time, and 4 units of the historical rounding remainder of the same currency in this pool were used. |
+| AC18 | Received MEME | The platform 10%, LP 20%, and Dev V. In the same harvest, the totalSupply decreases by the amount newly allocated to D+B. MEME revenue allocation does not generate any stock liabilities. If the burn fails, the charges, revenue allocation, and supply changes will be rolled back together. |
+| AC19 | Different roles can be assumed within the same currency, across different pools and projects. | When DOG is bound to CAT, the amounts actually received from DOG for CAT are allocated according to the stock. The dividend and buyback budgets are recorded under CAT. Only when DOG is actually received, will DOG be burned according to the D+B of this project. CAT's own launch pool is allocated separately according to its registered role. Each pool only consumes the balance allocated to its corresponding purpose. |
+| AC20 | External LPs have been added. | Only the amounts actually received from the own positions are allocated. The total amount is not estimated based on the total trading volume, and any excess amounts are not recorded. |
+| AC21 | Repeat harvest | With no new fees, the harvest makes no duplicate allocations. |
+| AC22 | Revenue allocation for the same cumulative amounts actually received | Fixed the same pool, the same currency, and the revenue allocation ratio. When the cumulative amounts actually received for multiple harvests are the same as those for a single harvest, the allocated amounts for each purpose and the remaining rounding remainder will be consistent. If there are differences in the original amounts actually received, then each purpose will be reconciled according to the amounts actually received. Cross-day dividends are accepted according to the acceptance criteria specified in AC29. |
+| AC23 | Donations to the Vault and direct transfer of funds to the Vault | After donating stock or MEME through the V4 pool, the amounts actually received are harvested according to the launch positions. AC17 or AC18 will be executed accordingly. The trading volume generated by the pool donation itself is zero. Any funds transferred directly to the Vault are only recorded as unassigned transfers. The distributable income of each pool remains unchanged. |
+| AC24 | It will only be eligible for compounding after this harvest. | When the original stock LP budget is zero and there is sufficient resources on the MEME side, if the revenue allocated from this harvest allows both coins' budgets to reach the threshold for adding more tokens, and if the permit conditions are met, then the addition of tokens can be completed with the same amount of funds. The actual expenditure is subject to the budget of the LP in this pool after revenue allocation and the upper limit of permits. |
+| AC25 | Success in compounding | The original NFT and range remain unchanged. The L value only increases, and the actual expenditure for both coins does not exceed the LP budget of this pool. The unused balance is retained and not burned as part of the launch process. |
+| AC26 | Insufficient funds after harvesting, or failed additional investments. | When the amount is insufficient, keep the revenue allocation for each purpose, the distribution of dividends for the current day, and the corresponding MEME burn. The LP balance remains in this pool, and the original position L remains unchanged. If the amount meets the requirement but the additional positions fail to be added, the entire process will be rolled back. After verification, the position L, the account books for each purpose, the balance of both tokens, and the total supply of MEME will be restored to the state before the call was made. |
+| AC27 | Interval inactivity or insufficient capacity | Compounding is postponed. Independent harvesting and mature claims will not be blocked. |
+| AC28 | Buyback after the initial purchase, with protection against further buybacks | After the successful buyback, the LP budget for both tokens in this pool and the conditions for compounding can be used to request a permit for compounding. This can be done with a valid signature. Even if the amount invested from the LP budget exceeds 10% of the current buyback budget, the permit can still be granted. After the compounding is successful, the last successful buyback time will remain unchanged. Permits will be rejected if there is a lack of signature, the signature is invalid, or the permit protection boundaries are relaxed. |
 
-### 19.3 持仓时间与分红
+### 19.3 Holding Time and Dividends
 
-| 编号 | 场景 | 通过标准 |
+| Number | scene | Through standards |
 | --- | --- | --- |
-| AC29 | UTC 日界线与跨日舍入 | 23:59:59 UTC 与次日 00:00:00 UTC 的 harvest 分别资助各自的下一日。按第 9.3 节的 9+1 最小单位示例，周二预算增加 3、周三预算增加 1，周二已封存预算保持为 3（该例无其他收入） |
-| AC30 | 午夜无人调用 | 后续查询仍能准确恢复各周期权重，无需整点 keeper |
-| AC31 | 中途开启资格与唯一正权重 | 仅计开启后的实际持仓时间。若全日只有该钱包贡献正权重，且只持有半天，则 100 枚 A 的日预算全部可由它领取，空周期结转金额为零 |
-| AC32 | 关闭、重新开启与历史 claim | UTC 当日 00:00 时资格未开启，持仓 1,000 CAT 恒定，08:00 开启、12:00 关闭、18:00 再开启并持续至午夜。计权时间为 4 + 6 = 10 小时，个人权重为 10,000 CAT·小时。关闭前的权重、历史已赚权益均保留，关闭或卖光后仍可 claim |
-| AC33 | eligible 转账组合 | 个人和全局分母同步正确，自转账不重复计数 |
-| AC34 | 同交易借入归还 | 同时间戳余额不制造额外权重 |
-| AC35 | 周期结束后继续转账 | 不能改写已结束周期的权重 |
-| AC36 | 系统地址 | PoolManager、金库等不能进入分红分母 |
-| AC37 | 双 stock 混合领取 | 周一 A 已领，其余三项均应付。选择周一、周二的 A/B 时跳过周一 A，成功时支付其余三项。任一应付项转账失败，则三项均无新增支付、标记或负债变动，周一 A 仍为已领。重复 epoch、重复请求及转账重入均不能导致重复付款 |
-| AC38 | 一个奖励币拒绝转账 | 权益不丢失，选择另一个正常资产可独立领取 |
-| AC39 | 分母为零与重复结转 | 空周期的 100 枚 A 仅转入尚未开始的目标周期一次。第二个调用者重复提交时，来源预算保持为零、目标预算累计只增加 100 枚 A。同一来源周期的 B 币仍可独立结转 |
-| AC40 | 长期历史权益与领取上限 | 30 个已结束 epoch 可在一笔中领取最多两种 stock。单笔提交 31 个 epoch 应被拒绝，分批提交后可正常领取。超过一年、超过 256 个周期的权益仍可领取，无编号回绕或 bitmap 复用 |
-| AC41 | 奖励尾差 | 未领取资金不被当成尘埃回收 |
-| AC42 | 报价签发服务离线 | 预先取得有效回购或复投许可后停止签发服务，链上条件满足时仍可执行。过期、已撤销或已消费的许可应拒绝。独立 harvest、空周期结转及已成熟 claim 无需价格签名 |
+| AC29 | UTC Time Zone Boundaries and Cross-Day Rounding | The harvest events on UTC 23:59:59 and 00:00:00 of the next day will each receive funding for the following day. According to the 9+1 minimum unit example mentioned in section 9.3, the budget for Tuesday will increase by 3 units, and the budget for Wednesday will increase by 1 unit. The budgets that were already locked in on Tuesday will remain at 3 units (since there are no additional revenues in this case). |
+| AC30 | Not called at midnight | Subsequent queries can still accurately retrieve the weights for each period, without the need for a dedicated “keeper” for each hour. |
+| AC31 | Enable qualifications and unique positive weights during the process. | Only the actual holding time after the wallet is activated is considered. If the wallet contributes positive weights throughout the day, but only holds the assets for half the day, then the entire daily budget of 100 A can be claimed by that wallet. The amount carried over for the empty period will be zero. |
+| AC32 | Disabling, re-enabling, and historical claims | Eligibility is disabled at 00:00 UTC and the balance stays at 1,000 CAT. Enable at 08:00, disable at 12:00, re-enable at 18:00, and stay enabled until midnight. Eligible time is 4 + 6 = 10 hours, giving a weight of 10,000 CAT·hours. Prior weight and earned entitlements remain available. The holder can still claim after disabling eligibility or selling all CAT. |
+| AC33 | Eligible transfer combinations | Both individual and global denominators are synchronized correctly. Self-transfer operations are not counted twice. |
+| AC34 | Repaid through borrowing in the same transaction | Balances at the same timestamp do not generate additional weights. |
+| AC35 | Continue with the transfer after the cycle ends. | Unable to modify the weights of completed cycles. |
+| AC36 | System address | PoolManager, Vault, etc. cannot be included in the denominator for dividend distribution. |
+| AC37 | Dual stock mixed claim | On Monday, item A has been paid for. The other three items still need to be settled. When making an A/B split between Monday and Tuesday, item A on Monday can be skipped. The remaining three items will be paid for when the transaction is successful. If any of the payment requests fail, there will be no additional payments, no changes in status, or any liabilities incurred. Item A on Monday will still be considered as already paid for. Repeated attempts at making payments, repeated requests, or repeated transfers will not result in duplicate payments. |
+| AC38 | A reward token has refused to be transferred. | The rights and interests will not be lost. You can choose another normal asset to claim independently. |
+| AC39 | Division by zero and repeated carryovers | The 100 A units from the empty cycle can only be transferred to the next target cycle that has not yet started. When the second caller makes another submission, the source budget remains zero, and the target budget increases by only 100 A units. The B coins from the same source cycle can still be transferred independently. |
+| AC40 | Long-term historical rights and claim limits | Up to two types of stocks can be claimed for each 30 completed epochs. Submissions of 31 epochs or more should be rejected. Submissions in batches can be processed normally. Rights that exceed one year or 256 epochs can still be claimed, with no need for reclamation or bitmap reuse. |
+| AC41 | Reward margin | Funds that are not claimed will not be considered for recycling |
+| AC42 | Quotation issuance service operates offline. | After obtaining a valid permit for compounding or additional investments in advance, the issuance of services can be stopped. However, this rule still applies when on-chain conditions are met. Permits that have expired, been revoked, or been consumed should be rejected. Independent harvesting, cycle-ending, and mature claims do not require price signatures. |
 
-### 19.4 公开回购
+### 19.4 Public Buybacks
 
-| 编号 | 场景 | 通过标准 |
+| Number | scene | Through standards |
 | --- | --- | --- |
-| AC43 | 非持有人 合约钱包 分红为零 | 都可提交符合条件的独立回购，不要求先 claim |
-| AC44 | 六小时边界 | 上次成功后 21,599 秒不可执行；21,600 秒可继续其他校验 |
-| AC45 | 首次回购 | 从该池创建成功的链上时间起算。第 21,599 秒不可执行，预算、nonce 与成功时间保持原值。第 21,600 秒满足冷却条件，其他链上条件也满足时可首次成功回购 |
-| AC46 | 小额跳过 | 预算、nonce、冷却均不改变；后续预算足够可正常执行 |
-| AC47 | Bp=1,000 | 单独执行 q=100 的回购，100 已包含 swap 手续费。成功后余额为 900，失败后仍为 1,000。q=101 被拒绝 |
-| AC48 | 签名后预算增减 | 不自动调整签名 q；执行时重新检查当前 10% |
-| AC49 | 直接转入其他用途资金 | 不放大本池回购 cap，不动其他池和其他用途余额 |
-| AC50 | 签名重放或修改 | 换链、合约、pool、资产、金额、输出下限、deadline 均不能通过 |
-| AC51 | 同许可两人提交 | 最多一次成功，重复不多花预算 |
-| AC52 | 同交易顺序调用两个合格池 | A、B 的许可均有效且各自满足回购条件。批处理依次调用时，A 的实际支出、销毁及成功状态保留，B 返回“本交易已有成功回购”。B 的预算、nonce、冷却时间均与调用前一致 |
-| AC53 | 两池独立冷却 | A 刚执行不影响下一笔交易处理已成熟的 B |
-| AC54 | 输出不足 swap 或 burn 失败 | 预算、nonce、时间和资产变化全部回滚 |
-| AC55 | 金库已有其他 CAT | 只 burn 本次交换新增 CAT，不误烧 LP 或 Dev 的 CAT |
-| AC56 | 回购仅部分成交 | 签名输入 100 stock、实际仅花出 80 时，即使 MEME 输出达到 minMemeOut，整笔也须回滚。资产、回购预算、nonce 和冷却时钟均保持调用前状态 |
-| AC57 | 无保护或过期报价 | 不降级到 minOut=0，不为到点回购牺牲限制 |
-| AC58 | 回购产生新 LP 费用 | 留待下一次 harvest，不在同交易递归回购 |
-| AC59 | 尾余额 | 不为清尾突破 10% 或挪作其他用途 |
-| AC60 | claim 与回购分开 | claim 不调用回购；回购失败不影响其他独立领取交易 |
+| AC43 | Non-holder status: Contract wallet with zero dividends. | All eligible independent buybacks can be submitted. There is no requirement to claim them first. |
+| AC44 | Six-hour boundary | After the last successful attempt, it took 21,599 seconds to complete the process. After 21,600 seconds, other verifications can be carried out. |
+| AC45 | First buyback | Starting from the on-chain time when the creation of this pool was successful. The 21,599 second is unreachable. The budget, nonce, and successful time remain unchanged. The 21,600 second meets the cooling conditions, and other on-chain conditions are also met, allowing for the first successful buyback. |
+| AC46 | Small amount skipped | The budget, nonce, and cooling processes do not affect the execution of the task. There is sufficient budget available for the task to be carried out properly. |
+| AC47 | Bp=1,000 | When executing the buyback with q=100 alone, the cost of the swap fee is already included in the total amount of 100. If the operation succeeds, the remaining balance will be 900; if it fails, the balance will remain at 1,000. The request with q=101 was rejected. |
+| AC48 | Signatures for budget adjustments | Do not automatically adjust the signature; check the current 10% value during execution. |
+| AC49 | Directly transfer funds to other purposes | Do not increase the cap for repurchasing assets from this pool. Keep the remaining funds for other purposes. |
+| AC50 | Signature replay or modification | Unable to update chain information, contracts, pools, assets, amounts, output limits, or deadlines. |
+| AC51 | Submit with two people who have permits | At most one success per time; no need to spend too much budget on repeated attempts. |
+| AC52 | Call two eligible pools in the same transaction order. | Both A and B have valid permits, and they meet the buyback conditions respectively. When batch processing is called in sequence, A's actual expenses, burn, and successful status are retained, while B returns the message "This transaction has already completed a successful buyback." B's budget, nonce, and cooling time remain the same as before the call. |
+| AC53 | Two pools for independent cooling | Once transaction A is completed, it will not affect the processing of the next transaction B. |
+| AC54 | Failed to allocate sufficient memory for output processing; resulting in swap or burn errors. | All changes related to budgets, nonce values, time settings, and assets are rolled back. |
+| AC55 | The Vault already holds CAT | Burn only the CAT newly received by this swap. Leave CAT allocated to LP and Dev intact. |
+| AC56 | Only a portion of the buyback transactions were completed. | When 100 stocks are entered for signing, but only 80 are actually spent, even if the MEME output reaches minMemeOut, the entire transaction still needs to be rolled back. Assets, buyback budgets, nonce, and cooling clocks remain in their original states before the transaction was executed. |
+| AC57 | Unprotected or expired offers | No downgrade to minOut=0; restrictions will not be sacrificed for the purpose of timely buyback. |
+| AC58 | The buyback process incurs additional costs for LPs. | Rescheduled for the next harvest period. No recursive buyback during this transaction. |
+| AC59 | Remaining balance | Not used for clearing trailing zeros, with 10% allocated for other purposes. |
+| AC60 | Separate claims and buybacks | A claim does not call buyback. A failed buyback leaves independent claim transactions available. |
 
-### 19.5 前后端产品验收
+### 19.5 Frontend and Backend Acceptance
 
-| 编号 | 交付方与场景 | 通过标准 |
+| Number | The delivery party and the scenario | Through standards |
 | --- | --- | --- |
-| FE01 | 前后端，手动定价预览与交易构造 | 单池使用所选 stock 的起价。双池输入 0.002 A/CAT 与 10 B/A，预览得到 0.02 B/CAT 并标记创建者估值，交易构造使用各池对齐后的价格 |
-| FE02 | 前端仓库，USDT 路由 | 绑定资产与本链配置的 USDT 地址相同时，即使无上游池，有报价即可一跳买卖 MEME。同名异址的合格 18 位资产可以绑定，按实际地址选路。有上游报价时支持一笔完成 MEME → stock → USDT，校验最终 USDT 最低到账量。任一跳失败或最终输出不足时整笔回滚，所有路径均无报价时展示该方向暂不可用 |
-| FE03 | 前后端，直接调用 Factory 创建项目 | 缺少链外预览记录时仍可查询项目并展示各池实际初价。估值来源显示“未提供”，如展示两池初价之比，标明“由链上初价折算” |
-| FE04 | A 权重调为 0% | 沿用 FE01 已确认的 B 价 0.02 B/CAT，预览和提交均只有权重 100% 的 B 池。链上只创建 B 池及其仓位，成功页仅列 B。另测 B 价尚未确定时，页面要求输入 B/CAT 后再提交 |
-| FE05 | 发行已广播、回执暂不可用 | 模拟 RPC 超时或回执暂缺并刷新页面，应恢复原链、原交易哈希及“结果待确认”状态。原交易后来成功时只展示原项目；确认因目标池已初始化而回滚后才提示换地址重试 |
-| FE06 | 确认页曲线与建仓预览一致 | 使用存在正粉尘且起价经过 tick 对齐的用例。逐池核对图上 0% 处的起价、剩余 MEME 与预览一致，图线采用预览的区间与 L。净售出预计入仓量的一半对应 50%，目标 FDV 仍以完整发行量 S 计算 |
-| FE07 | 双池成交量与美元行情覆盖 | 同一期间内，A 池买入 100 MEME 花费 10 A，B 池卖出 200 MEME 收到 20 B。两池分别显示 10 A、20 B，项目显示 300 MEME。若两笔成交时 A 为 2 美元、B 为 3 美元，美元总成交额为 80 美元；若缺少 B 的成交时点行情，仅显示“已估值成交额 20 美元”，原币数量保持完整 |
-| FE08 | 发行资料固定（前后端） | 创建前可填写或留空简介、头像及社交链接。发行成功后无编辑入口，创建者、Dev、管理员直接提交的补填或修改请求均被拒绝，查询结果保持发行时的值 |
+| FE01 | Frontend and backend components, manual pricing preview, and transaction processing | The starting price for using the selected stock in a single pool. For a dual-pool arrangement, enter 0.002 A/CAT and 10 B/A. The preview shows a price of 0.02 B/CAT; mark this as the estimated value for the creator. The transaction will be structured using the prices adjusted according to the proportions of each pool. |
+| FE02 | Frontend repository, USDT routing | When the bound asset’s address matches the USDT address configured in the chain, trading MEME can be performed directly, even without an upstream pool. Qualified 18-digit assets with the same name but different addresses can be bound, and routing is determined based on the actual address. When there is an upstream quote, transactions can be completed in the sequence MEME → stock → USDT. The system ensures that the minimum amount of USDT received upon completion is properly verified. If any step fails or the final output is insufficient, the entire transaction will be rolled back. If there are no quotes for any of the paths, it will be indicated that that direction is currently unavailable. |
+| FE03 | For both front-end and back-end development, you can directly use the Factory to create projects. | Even when there are no on-chain preview records available, it is still possible to query the project and display the actual initial prices of each pool. The source of the valuation is indicated as "not provided". If the ratio of the initial prices of two pools is displayed, it will be marked as "calculated from on-chain initial prices". |
+| FE04 | The weight of A has been set to 0%. | Continue to use the confirmed B price of 0.02 B/CAT from FE01. Both preview and submission options only allow the creation of B pools with a weight of 100%. On-chain, only B pools and their positions are created. The success page only lists B. When the B/CAT price is not yet determined, the page requires input of B/CAT before submission. |
+| FE05 | The launched item has been broadcasted, and the receipt is currently unavailable. | If the RPC simulation times out or the receipt is unavailable, refresh the page. The original chain, original transaction hash, and "Result Pending Confirmation" status should be restored. If the original transaction is later successful, only the original project should be displayed. If the rollback is due to the target pool being initialized, a prompt to try again with a different address will be displayed. |
+| FE06 | The curves on the confirmation page match those shown in the position preview. | Use cases where there is positive dust present, and the starting price is aligned with the tick. Verify that the starting price at 0% of the position, remaining MEME, and preview are consistent. The graph uses the preview's range and L. The expected net sales amount is half of the deposited into the position, corresponding to 50%. The target FDV is still calculated based on the full launch volume S. |
+| FE07 | Dual-tank trading volume and USD currency market coverage | During the same period, Pool A purchased 100 MEME for 10 A, while Pool B sold 200 MEME and received 20 B. The amounts in both pools are 10 A and 20 B respectively, with a total of 300 MEME involved in the transactions. If the exchange rate at the time of the transactions was 2 USD for A and 3 USD for B, the total transaction amount in USD would be 80 USD. If the market conditions at the time of the transactions for B are not available, it will only show “Estimated transaction amount: 20 USD”. The number of original currency units remains intact. |
+| FE08 | The launch materials are fixed (both front and back ends) | You can fill in or leave blank the profile, avatar, and social media links before launching. After the launch is successful, there is no way to edit them. Any requests from creators, developers, or administrators to edit or modify the information will be rejected. The query results will remain as they were at the time of launch. |
 
-### 19.6 发行费与领取权限
+### 19.6 Issuance Fees and Claim Permissions
 
-| 编号 | 场景 | 通过标准 |
+| Number | scene | Through standards |
 | --- | --- | --- |
-| AC61 | 单池与双池发行费 | 显式配置 0.01 BNB 时，两种模式每个 MEME 均只收一次。另用不同的正费额验证前端读取值与实收一致。多付或少付 1 wei、任一池创建失败时，发行费入账增量为零 |
-| AC62 | 两类平台收款人 | 两地址不同时，各自只能通过对应入口领取各自收益。同一地址兼任时，领取发行费后交易收益待领额保持原值，反向领取亦然 |
-| AC63 | Dev 收款地址及领取权限 | Factory 拒绝零地址并回滚创建。X 创建并指定非零地址 Y 后，X、Y 和平台均无法更换 Y。X 调用 Dev 领取入口被拒绝且待领额保持原值。Y 调用成功后资金支付给 Y，对应待领额扣减一次 |
-| AC64 | 共用收款地址后单独换址 | X 兼任两角色，且两账本均有未领余额。X 将发行费角色转给 Y 后，只有 Y 可领取历史未领与新增发行费并再次转让该角色。X 仍可领取和转让平台交易收益角色。反向单独转让交易收益角色时同样逐项验证 |
-| AC65 | 零费与漏填 | 显式配置 0 时，单池和双池均可用零 value 发行，附带 1 wei 即回滚。省略费额字段或留空时配置校验报错，终止部署 |
+| AC61 | Single Pool and Dual Pool Launch Fees | When 0.01 BNB is explicitly configured, both modes only collect amounts actually received once per MEME. Additionally, different positive fees are used to verify that the front-end read values are consistent with the amounts actually received. If there is an overpayment or underpayment of 1 wei, or if any pool creation fails, the increase in the launch fees will be zero. |
+| AC62 | Two types of platform payees | When the two addresses are different, each can only claim their respective earnings through the corresponding entrance. If the same address is used for both purposes, the amount remaining after claiming the launch fee and transaction earnings will remain unchanged. The same applies to claiming in the reverse direction. |
+| AC63 | Dev payment address and claim permissions | The factory refuses to grant a zero address and rolls back the creation. After X creates and assigns a non-zero address to Y, neither X nor Y can replace Y. X attempts to call the Dev claim interface but is denied, and the amount to be claimed remains unchanged. After Y successfully calls the interface, the funds are paid to Y, and the corresponding amount to be claimed is deducted once. |
+| AC64 | After sharing the payment receipt address, separate URLs are used for each request. | X holds two roles, and both accounts have unclaimed balances. After X transfers the launch role to Y, only Y can claim the unclaimed balances from the past and any newly launched launch roles. X can still claim and transfer the platform trading income role. When transferring the trading income role separately, it must be verified item by item. |
+| AC65 | Zero fees and omissions in filling out forms | When the explicit configuration value is 0, both single-pool and dual-pool versions can be launched with a zero value, along with a cost of 1 wei for rollback. If the cost field is omitted or left empty, a configuration validation error will occur, and the deployment will be terminated. |
 
-### 19.7 复投许可、销毁统计与换钥
+### 19.7 Compounding Permits, Burn Accounting, and Signer Rotation
 
-| 编号 | 场景 | 通过标准 |
+| Number | scene | Through standards |
 | --- | --- | --- |
-| AC66 | 复投许可重试与去重 | 分别覆盖金额不足跳过和实际加仓回滚，两者均不消费 nonce。重试须重新通过原许可校验，过期或超出价格范围时拒绝执行。两人提交同一许可，最多一次成功并消费 nonce，后续提交不能再次增仓 |
-| AC67 | 自愿销毁与统计去重 | 钱包自烧 10 枚，余额与 totalSupply 均减少 10，来源为“持有人”、来源池为空。另一次回购买入并烧毁 5 枚，虽同时产生回购与销毁记录，两次操作合计仅增加 15 枚累计销毁量。销毁超过钱包余额时回滚，统计值保持原值 |
-| AC68 | 链上换钥使旧许可失效 | 用签名者 A 为回购和复投各签一份仍在有效期内、nonce 未使用的许可。链上换为 B 后，两份旧许可均被拒绝；B 按新版本签发的许可在其余条件满足时可执行。再次换回 A 时版本继续递增，最初两份许可仍被拒绝 |
-| AC69 | 不换钥独立撤销 | 受限管理地址（含多签）保留签名者 A，仅递增 policyVersion。旧版回购和复投许可立即被拒绝，A 按新版本签发的许可可按正常条件执行。其他地址调用换钥或独立撤销均失败，版本和签名者保持原值 |
+| AC66 | Compounding and permit reattempts for deduplication | The system will skip cases where the amount covered is insufficient, as well as cases where additional positions are added and then rolled back. Neither of these scenarios will consume the nonce. If retrying, the original permit verification must be re-performed. If the permit has expired or the price range has been exceeded, the request will be rejected. If two people submit the same permit, only one attempt can be successful and the nonce can be consumed. Subsequent attempts will not be allowed. |
+| AC67 | Voluntary burn and statistical deduplication | The wallet burned 10 tokens. Both the balance and totalSupply decreased by 10. The source of the tokens was the "holder", and the source pool was empty. Another buyback operation burned 5 tokens. Although both buyback and burn operations were recorded, the total destruction amount increased by only 15 tokens. If the destroyed tokens exceed the wallet balance, the statistics will be rolled back, and the original values will remain. |
+| AC68 | On-chain key exchange invalidates the old permit | Using signer A, each of the buyback and compounding transactions will be signed with a permit that is still valid and has not been used yet. After the on-chain transfer to B, both old permits will be rejected. The permit issued by B according to the new version can be executed when all conditions are met. When transferred back to A, the version will continue to increase, and the original two permits will still be rejected. |
+| AC69 | No need to replace the key; the revocation can be performed independently. | Restricted management addresses (including those with multiple signatures) retain the signature of A, with only policyVersion being incremented. Old versions of buyback and compounding permits are immediately rejected. Permits issued by A according to the new version can be executed under normal conditions. Other addresses will fail in attempts to exchange keys or perform independent revocations. The version and signature remain unchanged. |
 
-### 19.8 批量 harvest 与跨日重试
+### 19.8 Batch Harvests and Retries Across UTC Days
 
-| 编号 | 场景 | 通过标准 |
+| Number | scene | Through standards |
 | --- | --- | --- |
-| AC70 | 一池失败，拆单重试 | 周一 UTC 将 A、B 两池放入同一笔 harvest。若 B 失败，两池的实收、分账、奖励预算和销毁增量均为零。维护端拆为两笔重试，A 在周二成功则其新增分红份额计入周三预算；B 仍失败时保持原账本 |
+| AC70 | One attempt failed; retrying the process. | On Monday UTC, pools A and B will be allocated the same harvest. If pool B fails, the amounts actually received, revenue allocation, reward budgets, and burn for both pools will be zero. The maintenance side will be split into two attempts. If A succeeds on Tuesday, its newly earned shares will be included in the Wednesday budget; if B still fails, the original records will remain unchanged. |
 
-## 20 已定规则与上线参数
+## 20 Confirmed Rules and Launch Parameters
 
-### 20.1 V1 已定规则
+### 20.1 Confirmed V1 Rules
 
-| 编号 | 已定规则 |
+| Number | Determined rules |
 | --- | --- |
-| R01 | 已确认，首次及后续回购的 6 小时边界见 C19、AC44 和 AC45 |
-| R02 | 已确认，回购必须完整成交，见 C22 与 AC56 |
-| R03 | 已确认，同笔第二池的跳过行为见 C20 与 AC52 |
-| R04 | claim 可选择一种或两种 stock。已确认跳过已领项，本笔新增应付项原子支付，见第 9.5 节及 AC37 |
-| R05 | 已成熟奖励不自动过期，保留可恢复历史权益的链上数据。单次 claim 最多 30 个 epoch，见第 9.5 节 |
-| R06 | V1 复投强制验证签名许可。签发服务离线时，任何人仍可提交已签发且有效的许可。参数校准见 P06 |
-| R07 | 已确认，Cook MEME 固定 18 位精度，Dev 收款地址非零且创建后固定，见 C02 与 C27 |
-| R08 | 本人可关闭并重新开启资格，关闭期间不计权，此前权重与历史领取权益保留，见 C15、AC32 |
-| R09 | 手续费分账的舍入余额按第 8.4 节保留并累计分配。首次建池粉尘按已确认的 C08 执行 |
-| R10 | 已确认，发行服务费及收款归属见 C24、C25 |
+| R01 | Confirmed. For the first and subsequent buybacks, the 6-hour boundary periods are C19, AC44, and AC45. |
+| R02 | Confirmed. The buyback must be completed successfully. Please refer to C22 and AC56 for details. |
+| R03 | Confirmed. The skipping behavior for the same second pool is described in C20 and AC52. |
+| R04 | The "claim" option allows selecting one or two stocks. It has been confirmed that any stocks already received will be skipped. This transaction represents a new payable item, as described in Section 9.5 and AC37. |
+| R05 | Mature rewards do not expire automatically, and on-chain data that can restore historical rights are retained. A maximum of 30 epochs can be claimed at a time. See Section 9.5 for more details. |
+| R06 | V1: Compounding requires a mandatory verification of the signature. Even when the service is offline, anyone can submit a valid permit. For parameter calibration, please refer to P06. |
+| R07 | Confirmed. The Cook MEME has a fixed precision of 18 digits. The recipient address is non-zero and remains unchanged after creation. See C02 and C27 for more details. |
+| R08 | I can close and reopen my eligibility status. The period during which I close it will not count towards my weight. The previous weight and the rights obtained in the past will be retained. See C15 and AC32 for more details. |
+| R09 | The rounding remainder of the revenue allocation for handling fees will be retained and allocated according to Section 8.4. The initial dust generated during pool creation will be allocated according to the confirmed C08 rules. |
+| R10 | Confirmed. The launch service fees and the attribution of funds will be specified in C24 and C25. |
 
-### 20.2 必须在正式发布前填写的参数
+### 20.2 Parameters Required Before Production Release
 
-| 编号 | 参数或策略 | 当前状态 | 确定方式 |
+| Number | Parameters or policies | Current status | Confirmation methods |
 | --- | --- | --- | --- |
-| P01 | 推荐初始 FDV、可选档位及自定义边界 | 待校准 | 按目标启动深度和典型订单模拟 |
-| P02 | 发行区间宽度、tickSpacing、边界选择与初价允许偏差 | 待校准 | 原生数学、两种地址排序、容量、整数边界及目标 FDV 取整偏差验证 |
-| P03 | 三档发行量下各池的最低有效库存与流动性 | 待校准 | 在绑定 stock 为 18 位的条件下逐档验证库存权重边界、PoolManager 数值界限与 TWAB 累计值位宽 |
-| P04 | 回购最小原币执行额及换算策略 | 待校准 | token 单位、实际交易规模、gas 与有效产出 |
-| P05 | 回购签名有效期、历史观察长度、滑点与异常偏离阈值 | 待校准 | 本池交易模拟及薄流动性场景验证；不预设未经验证的安全值 |
-| P06 | 复投最低新增 L、有效期、价格范围及两币最大投入规则 | 待校准 | 本池预算与原区间模拟，避免公共资金按异常价格加入 |
-| P07 | Factory 原生币发行费及两个初始收款地址 | 规则已确认，部署时配置 | 费额必填，标准配置为 0.01 BNB，显式填 0 才免费。费额部署后固定，两项收款角色按 C25 独立转让 |
-| P08 | 报价管理地址与许可撤销 | 规则已确认，部署时指定地址，可用多签 | 按 C26、AC68 和 AC69 验证换钥、独立递增版本及未授权调用 |
-| P09 | 维护批次上限、claim 容量验证、索引确认策略与运行目标 | 单笔 claim 上限已定，其余待校准 | BSC 实测单笔 30 个 epoch、双币的 gas，据实测确定维护批次和索引运行参数 |
-| P10 | 简介、头像、社交链接 | 已确认，前后端交付 | 创建成功后资料固定，按 FE08 验证所有角色均无编辑权限 |
-| P11 | 首次建池时每池允许销毁的 MEME 取整粉尘上限 | 待实测确定 | 对 2,100 万、10 亿、100 亿枚三档发行量分别测试支持的价格区间，覆盖区间边界、两种代币排序与库存权重，再按 MEME 最小单位确定上限 |
+| P01 | Recommended initial FDV values, optional settings, and custom boundaries are also provided. | To be calibrated | Start the process at the desired depth, based on typical order simulations. |
+| P02 | Launch range width, tickSpacing, endpoint selection, and allowed initial-price deviation | Pending calibration | Verify native math, both address orderings, capacity, integer bounds, and rounding deviation from the target FDV. |
+| P03 | The minimum effective inventory and liquidity for each pool under the three-tier launch scenario | To be calibrated | Under the condition of binding the stock value to 18 characters, the inventory weight boundaries, PoolManager numerical limits, and the bit width of the TWAB cumulative values are verified step by step. |
+| P04 | Minimum original currency execution amount for buyback and conversion strategy | To be calibrated | Token units, actual transaction size, gas consumption, and effective output |
+| P05 | Buyback signature validity period, historical observation duration, slip threshold, and abnormal deviation threshold | To be calibrated | This is a simulation of transactions in this pool, as well as verification of the scenario with low liquidity levels. No safe values have been pre-set without prior verification. |
+| P06 | Minimum additional investment for compounding, validity period, price range, and maximum investment rules for both currencies | To be calibrated | The budget for this pool is based on simulations from the previous period. This ensures that public funds are not allocated at abnormal prices. |
+| P07 | The launch fee for the Factory native coin, as well as the two initial payment addresses | Rules have been confirmed. They will be configured during deployment. | The fee amount must be filled in. The standard configuration is 0.01 BNB. Entering a value of 0 will result in no charge. The fee amount remains fixed after it is set. Both payment roles can transfer the rights under C25 independently. |
+| P08 | Quotation management address and permit revocation | Rules have been confirmed. The specified address will be used during deployment. Multiple addresses are available. | Verify key replacement, independent version increments, and unauthorized calls using C26, AC68, and AC69. |
+| P09 | Maintain the upper limit of batches, verify claimed capacity, confirm indexing strategies, and set operational goals. | The maximum amount for a single claim has been determined; the rest need to be adjusted later. | According to actual measurements, BSC can handle up to 30 epochs of data processing per transaction, involving both traditional currencies. The maintenance batch size and index operation parameters are determined based on actual usage scenarios. |
+| P10 | Introduction, profile photo, social media links | Confirmed. Both front-end and back-end aspects have been delivered. | After successful creation, the information will be fixed. Please use FE08 to verify that all roles have no editing permissions. |
+| P11 | Per-pool cap on MEME rounding dust burned at initialization | Pending measurement | Test supported price ranges for each supply tier of 21 million, 1 billion, and 10 billion tokens. Cover range endpoints, both token orderings, and inventory weights before setting the cap in MEME base units. |
 
-示例中的 10,000 美元 FDV、D=40%/B=20%/V=10% 不代表生产默认值已确认。正式配置不得用零或空值悄悄替代未确定参数；相应功能在配置和验收完成前不得对外承诺可用。
+The 10,000 USD FDV, with D=40%, B=20%, and V=10% in the example does not represent confirmed production default values. Formal configurations must not use zero or empty values to replace unconfirmed parameters; corresponding features must not be promised to be available before the configuration and acceptance processes are completed.
 
-## 21 上线范围与后续扩展
+## 21 Launch Scope and Future Extensions
 
-### 21.1 V1 发布门槛
+### 21.1 V1 Release Gate
 
-发布前应完成核心参数冻结、实现审查和第 19 节相关验收。重点覆盖原子双池发行、永久锁仓不可绕过、预算偿付、TWAB 历史正确性、公开回购报价与批处理限制，以及官方 Router 的实际组合交易。
+Before the launch, it is necessary to complete the freezing of core parameters, conduct reviews, and meet the acceptance requirements specified in Section 19. Special attention should be paid to atomic dual pool launches, the irreplaceability of permanent lock-ups, budget repayment, the historical accuracy of TWAB, restrictions on public buyback quotes and batch processing, as well as the actual combined transactions conducted by the official Router.
 
-选择可交易的真实或测试资产验证原生路由，不把本地模拟成功直接当成官方前端已经发现。测试环境必须核对相应 Uniswap 部署和 EVM 能力，不能把 BSC 主网地址直接用于其他网络。
+Select real or test assets that can be traded to verify the native routing mechanism. Do not assume that local simulations are equivalent to what the official frontend has detected. The test environment must ensure that the corresponding Uniswap deployment and EVM capabilities are properly configured. Do not use the BSC mainnet address directly for other networks.
 
-### 21.2 后续可独立研究
+### 21.2 Topics for Separate Investigation
 
-| 扩展 | 前置条件 |
+| Expansion | Prerequisites |
 | --- | --- |
-| LP 主动配币后复投 | 单独定义预算兑换、二次费用分账、价格保护和额外 gas |
-| 其他 DEX 的发行适配 | 仓位托管、费用领取、费率和路由分别验证 |
-| 跨 DEX USDT 路由 | 独立路由适配，不假定 Universal Router 接受任意外部池 |
-| 无受信后台的回购价格保护 | 独立可验证价格来源或执行机制，不默认为 V4 自带 TWAP |
-| 执行者激励或 gas 补贴 | 另行明确资金来源，不能破坏当前五类分配总额 |
-| 自动换币后的奖励或收入 | 新增费用、滑点与依赖需要重新评审 |
+| Compounding after actively minting coins | Define separately the budget allocation, revenue allocation for secondary fees, price protection, and additional gas usage |
+| Other DEX’s launch adaptations | Verify the custody of positions, the collection of fees, and the rates and routing separately. |
+| Route transactions through DEX in USDT format | Independent routing adaptation is possible, without assuming that the Universal Router can handle any external pool. |
+| No buyback price protection for backend servers that are not authorized to participate | The price source or calculation mechanism should be independent and verifiable. By default, it uses the TWAP method provided by V4. |
+| Incentives or subsidies provided to executors. | It is necessary to clarify the source of funds separately, and we must not undermine the current distribution plan involving five categories of resources. |
+| Rewards or income from automatic coin exchange operations | Newly added costs, slippage, and dependencies need to be re-evaluated. |
 
-这些不属于 V1 必须实现的功能，不应在实现过程中悄悄加入全区间、迁移、Hook 或更改手续费资产。
+These are not features that must be implemented in V1. It’s important to avoid introducing any unnecessary features during the implementation process, such as support for all range types, migrations, hooks, or changes to fees-related aspects of the system.
 
-## 22 评审检查表
+## 22 Review Checklist
 
-审阅时可直接引用章节、C 编号、R 编号、P 编号或 AC 编号提出修改。
+During the review process, you can directly refer to specific chapters, C numbers, R numbers, P numbers, or AC numbers to propose any necessary changes.
 
-- [ ] 核心架构为无 Hook 原生 V4，发行和交易同池。
-- [ ] Cook MEME 固定 18 位精度，三档均按 `S × 10^18` 个最小单位 mint。每种绑定 stock 均须为 18 位小数，发行预览与链上创建执行相同的校验。
-- [ ] 双资产库存由用户选择；后台按价值和预期深度提供建议，不按面值机械分配。
-- [ ] 初始 FDV 基于全部发行量，两池原币价格使用同一个价值基准。
-- [ ] 原始发行仓位永久锁定，20% 只复投原仓位，不建立全区间。
-- [ ] 1%/2%/3% 为两个发行池相同的原生 LP fee。
-- [ ] 平台 10%、LP 20%、D+B+V=70%，收到 MEME 时 D+B 直接销毁。
-- [ ] 分红按已开启用户的持币时间、UTC 周期、自行 claim，不要求质押。
-- [ ] 历史奖励不因卖出、关闭资格或参考实现的缓存期限而丢失。
-- [ ] 回购独立且任何人可触发，报价仍有明确的受信服务边界。
-- [ ] 6 小时、当前预算 10%、小额跳过与单交易单池均由链上验证。
-- [ ] 收入、分红、LP、回购、Dev 与跨项目同币种预算不会混用。
-- [ ] 失败或跳过不占用成功回购时钟，不阻断独立 claim。
-- [ ] USDT–stock 仅为外部路由组合，不进入 Cook 的运营和资金管理范围。
-- [ ] 已按第 20 节核对 V1 已定规则，并记录上线参数的校准结果。
+- [ ] The core architecture uses native V4 without any hooks. Both issuance and trading occur within the same pool.
+- [ ] The Cook MEME has a fixed precision of 18 digits. All values are represented in terms of `S × 10^18` minimum units mint. The stock for each type of binding must have 18 decimal places. The launch preview follows the same validation rules as on-chain creation.
+- [ ] The selection of assets to be stored in the double-asset inventory is done by the user themselves. The system provides recommendations based on value and expected depth of investment, rather than assigning assets mechanically based on their face value.
+- [ ] The initial FDV is based on the total amount of tokens launched. The prices of the two pools in the original currency use the same value benchmark.
+- [ ] The originally launched positions will be permanently locked. Only 20% of the funds will be compounded into the original positions, without creating any new positions across all ranges.
+- [ ] 1%/2%/3% are the same native LP fees for two launch pools.
+- [ ] Platform: 10%, LP: 20%, D+B+V: 70%. When receiving MEME, D+B will be directly burned.
+- [ ] Dividends accrue from eligible holders' holding time over UTC epochs. Holders claim their rewards directly without staking.
+- [ ] Historical rewards will not be lost due to selling items, canceling qualifications, or expiration of the cache duration.
+- [ ] Buybacks are independent and publicly callable, subject to the trust limits of the quote service.
+- [ ] Verify on-chain the six-hour cooldown, 10% of the current budget cap, skip for small amounts, and one successful pool buyback per transaction.
+- [ ] Keep proceeds, dividends, LP, buyback, and Dev allocations separate, including across projects that use the same currency.
+- [ ] Failed or skipped operations do not consume a successful buyback cooldown.
+- [ ] USDT–stock is merely an external routing mechanism; it does not fall under Cook’s operational or financial management responsibilities.
+- [ ] The rules for V1 have been verified according to Section 20, and the results of the parameter calibration are recorded.
 
-## 23 资料与公式依据
+## 23 Primary Sources and Formula References
 
-以下资料用于支持协议能力与数学边界；费用分配比例、分红时间规则、回购限制及用户流程为 Cook 本产品设计，并非引用项目已经替 Cook 实现的功能。资料核对日期为 2026-11-20；实施时应固定具体依赖版本并再次核对部署。
+The following information serves to support the protocol capabilities and mathematical calculations involved in the system. Aspects such as cost allocation ratios, dividend distribution schedules, buyback restrictions, and user procedures are designed as “cookbooks” for the product. These aspects do not represent functions that have already been implemented by the project itself. The verification date is 2026-11-20. When implementing the system, it is necessary to specify the exact versions used and conduct further verifications during deployment.
 
-| 标记 | 一手资料 | 本文用途 |
+| mark | First-hand information | Purpose of this text |
 | --- | --- | --- |
-| U1 | [Uniswap V3 Whitepaper](https://uniswap.org/whitepaper-v3.pdf) | 集中流动性、虚拟储备及发行预览公式基础；FDV 换算为本文推导 |
-| U2 | [Create a Pool on Uniswap V4](https://developers.uniswap.org/docs/protocols/v4/guides/create-pool) | PoolKey、初始化、同交易建池与加仓 |
-| U3 | [Collect Fees](https://developers.uniswap.org/docs/protocols/v4/guides/managing-liquidity/collect-fees) | 零流动性变化领取费用与实际到账差额 |
-| U4 | [Fees](https://developers.uniswap.org/docs/get-started/concepts/fees)、[Pool.sol](https://github.com/Uniswap/v4-core/blob/main/src/libraries/Pool.sol) 与 [Position.sol](https://github.com/Uniswap/v4-core/blob/main/src/libraries/Position.sol) | 原生池手续费、捐赠的费用累计值及仓位结算时的整数取整 |
-| U5 | [Universal Router Overview](https://developers.uniswap.org/docs/protocols/universal-router/overview) | V3/V4 组合交换与 Permit2 |
-| U6 | [Universal Router Commands](https://developers.uniswap.org/docs/protocols/universal-router/concepts/commands) | 原生交易命令、余额处理和失败语义 |
-| U7 | [Uniswap guidestar public](https://github.com/Uniswap/guidestar-public) | 官网路径发现、资产与流动性筛选 |
-| U8 | [ProtocolFeeLibrary.sol](https://github.com/Uniswap/v4-core/blob/main/src/libraries/ProtocolFeeLibrary.sol) | 原生 LP fee 与协议费的独立组合 |
-| U9 | [Minting a Position with the V4 SDK](https://developers.uniswap.org/docs/sdks/v4/guides/managing-liquidity/position-minting) | 仓位边界、tick 与容量限制 |
-| U10 | [PoolTogether TWAB Controller](https://dev.pooltogether.com/protocol/design/twab-controller/) | 时间加权余额、周期对齐与历史保留边界 |
-| U11 | [PoolTogether TwabRewards](https://dev.pooltogether.com/protocol/reference/twab-rewards/twabrewards/) | 奖励计算参考及有限 epoch 示例的限制 |
-| U12 | [PositionManager.sol](https://github.com/Uniswap/v4-periphery/blob/main/src/PositionManager.sol) 与 [Increase Liquidity](https://developers.uniswap.org/docs/protocols/v4/guides/managing-liquidity/increase-liquidity) | 增仓与未领取费用结算、显式 L 的约束 |
-| U13 | [Price Oracles](https://developers.uniswap.org/docs/protocols/v3/concepts/price-oracles) | V3 历史观察与 V4 无内置预言机的区别 |
-| U14 | [EIP-712](https://eips.ethereum.org/EIPS/eip-712) | 结构化签名和 domain；应用自行实现重放保护 |
-| U15 | [EIP-1153](https://eips.ethereum.org/EIPS/eip-1153) | 同交易内共享且交易结束清除的临时存储 |
-| U16 | [BNB Chain BEPs](https://github.com/bnb-chain/BEPs) | BEP-343 与目标链临时存储能力核对 |
-| U17 | [PoolManager.sol](https://github.com/Uniswap/v4-core/blob/main/src/PoolManager.sol) | 原生初始化、交换事件与结算入口 |
-| U18 | [Uniswap V4 Deployments](https://developers.uniswap.org/docs/protocols/v4/deployments) | BSC 官方部署与版本选择 |
-| U19 | [Liquidity Launcher Technical Reference](https://github.com/Uniswap/liquidity-launcher/blob/main/docs/TechnicalReference.md) 与 [FeeSplitter.sol](https://github.com/Uniswap/liquidity-launcher/blob/main/src/periphery/FeeSplitter.sol) | 无 Hook 单边发行、永久持仓和费用处理的结构参考 |
+| U1 | [Uniswap V3 Whitepaper](https://uniswap.org/whitepaper-v3.pdf) | Focus on liquidity, virtual reserves, and the basis for launch preview formulas; convert FDV into the formulas derived in this article. |
+| U2 | [Create a Pool on Uniswap V4](https://developers.uniswap.org/docs/protocols/v4/guides/create-pool) | PoolKey, Initialization, Creating Pools and Adding Funds in Existing Pools |
+| U3 | [Collect Fees](https://developers.uniswap.org/docs/protocols/v4/guides/managing-liquidity/collect-fees) | The difference between the claim amount and the actual amount received due to zero liquidity changes |
+| U4 | [Fees](https://developers.uniswap.org/docs/get-started/concepts/fees), [Pool.sol](https://github.com/Uniswap/v4-core/blob/main/src/libraries/Pool.sol), and [Position.sol](https://github.com/Uniswap/v4-core/blob/main/src/libraries/Position.sol) | Native pool fees, fee growth from donations, and integer rounding at position settlement |
+| U5 | [Universal Router Overview](https://developers.uniswap.org/docs/protocols/universal-router/overview) | V3/V4 combined switching and Permit2 |
+| U6 | [Universal Router Commands](https://developers.uniswap.org/docs/protocols/universal-router/concepts/commands) | Native transaction commands, balance processing, and error semantics |
+| U7 | [Uniswap guidestar public](https://github.com/Uniswap/guidestar-public) | Finding official website paths, filtering assets and liquidity |
+| U8 | [ProtocolFeeLibrary.sol](https://github.com/Uniswap/v4-core/blob/main/src/libraries/ProtocolFeeLibrary.sol) | Independent combination of native LP fees and protocol fees |
+| U9 | [Minting a Position with the V4 SDK](https://developers.uniswap.org/docs/sdks/v4/guides/managing-liquidity/position-minting) | Position boundaries, ticks, and capacity limits |
+| U10 | [PoolTogether TWAB Controller](https://dev.pooltogether.com/protocol/design/twab-controller/) | Time-weighted balances, periodic alignment, and historical retention boundaries |
+| U11 | [PoolTogether TwabRewards](https://dev.pooltogether.com/protocol/reference/twab-rewards/twabrewards/) | Limitations regarding the calculation of rewards and examples for finite epochs |
+| U12 | [PositionManager.sol](https://github.com/Uniswap/v4-periphery/blob/main/src/PositionManager.sol) and [Increase Liquidity](https://developers.uniswap.org/docs/protocols/v4/guides/managing-liquidity/increase-liquidity) | Unclaimed fee settlement on liquidity increases and constraints on explicit L |
+| U13 | [Price Oracles](https://developers.uniswap.org/docs/protocols/v3/concepts/price-oracles) | The differences between V3’s historical data and V4’s absence of built-in oracle mechanisms |
+| U14 | [EIP-712](https://eips.ethereum.org/EIPS/eip-712) | Structured signatures and domains; applications should implement replay protection mechanisms themselves. |
+| U15 | [EIP-1153](https://eips.ethereum.org/EIPS/eip-1153) | Temporary storage that is shared within the same transaction and cleared upon the completion of the transaction. |
+| U16 | [BNB Chain BEPs](https://github.com/bnb-chain/BEPs) | BEP-343: Verification of temporary storage capacity with the target chain |
+| U17 | [PoolManager.sol](https://github.com/Uniswap/v4-core/blob/main/src/PoolManager.sol) | Initialization, exchange events, and settlement processes |
+| U18 | [Uniswap V4 Deployments](https://developers.uniswap.org/docs/protocols/v4/deployments) | Official deployment and version selection for BSC. |
+| U19 | [Liquidity Launcher Technical Reference](https://github.com/Uniswap/liquidity-launcher/blob/main/docs/TechnicalReference.md) and [FeeSplitter.sol](https://github.com/Uniswap/liquidity-launcher/blob/main/src/periphery/FeeSplitter.sol) | Structural reference for hookless single-sided launches, permanent custody, and fee handling |
